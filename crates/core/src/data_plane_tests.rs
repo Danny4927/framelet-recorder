@@ -27,6 +27,11 @@ fn block(frames: usize) -> AudioBlock {
     AudioBlock::new(48_000, 2, Duration::ZERO, None, vec![0.0; frames * 2]).expect("valid block")
 }
 
+/// Upper bound for any blocking wait in these tests. Generous for loaded CI,
+/// yet far below the cargo-mutants test timeout so a broken wake-up or a
+/// missing stream end fails an assertion instead of hanging.
+const WAIT_BOUND: Duration = Duration::from_secs(3);
+
 fn sequence_of(received: Received<VideoFrame>) -> Option<u64> {
     match received {
         Received::Item(frame) => Some(frame.metadata.sequence),
@@ -233,13 +238,10 @@ fn recv_timeout_wakes_on_item_and_on_end() {
     let producer = thread::spawn(move || {
         let _ = sink.try_send(frame(9));
     });
-    assert_eq!(
-        sequence_of(stream.recv_timeout(Duration::from_secs(10))),
-        Some(9)
-    );
+    assert_eq!(sequence_of(stream.recv_timeout(WAIT_BOUND)), Some(9));
     producer.join().expect("producer");
     assert_eq!(
-        stream.recv_timeout(Duration::from_secs(10)),
+        stream.recv_timeout(WAIT_BOUND),
         Received::Ended(StreamEnd::Stopped)
     );
 }
@@ -254,8 +256,13 @@ fn concurrent_producer_never_exceeds_capacity() {
         }
     });
     let mut last = None;
+    let deadline = std::time::Instant::now() + WAIT_BOUND;
     loop {
-        match stream.recv_timeout(Duration::from_secs(10)) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "stream did not end within {WAIT_BOUND:?}"
+        );
+        match stream.recv_timeout(Duration::from_millis(100)) {
             Received::Item(frame) => {
                 // Order is preserved even when frames are dropped.
                 assert!(last < Some(frame.metadata.sequence));
@@ -326,11 +333,14 @@ fn recv_timeout_returns_a_queued_item_without_waiting() {
     assert_eq!(sink.try_send(frame(3)), VideoDelivery::Accepted);
     let started = std::time::Instant::now();
     assert_eq!(
-        sequence_of(stream.recv_timeout(Duration::from_secs(30))),
+        sequence_of(stream.recv_timeout(Duration::from_secs(8))),
         Some(3)
     );
-    // Waiting out the timeout would mean a queued item was not seen.
-    assert!(started.elapsed() < Duration::from_secs(10));
+    // Waiting out the 8 s timeout would mean a queued item was not seen. The
+    // 6 s bound leaves wide slack for loaded CI while staying well below the
+    // automatic cargo-mutants test timeout (at least 20 s), so a mutant fails
+    // instead of timing out.
+    assert!(started.elapsed() < Duration::from_secs(6));
 }
 
 #[test]

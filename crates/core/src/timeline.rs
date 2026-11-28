@@ -279,7 +279,7 @@ impl RecordingTimeline {
             if ts < segment.start {
                 break;
             }
-            let covered_end = if ts < segment.end { ts } else { segment.end };
+            let covered_end = ts.min(segment.end);
             inside |= ts < segment.end;
             let covered = covered_end
                 .0
