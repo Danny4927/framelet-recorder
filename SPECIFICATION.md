@@ -355,7 +355,7 @@ A crash or power failure cannot be guaranteed to preserve a valid MP4. Recovery 
 
 ### 7.1 Settings
 
-*Provisional:* the requirements in this section follow the maintainer decision of 28 November 2026; the schema, defaults, and value ranges they refer to are proposed in ADR-0023 and are not final until it is accepted. *(informative)*
+*Note:* the schema, defaults, and value ranges these requirements refer to are defined in ADR-0023, accepted by the maintainer on 28 November 2026. *(informative)*
 
 User-editable recording settings are stored locally in one TOML file: on Linux `$XDG_CONFIG_HOME/framelet/settings.toml`, falling back to `$HOME/.config/framelet/settings.toml`; on Windows `%APPDATA%\Framelet\settings.toml`. The location is resolved from these environment variables; if it cannot be resolved, defaults are used and the error is shown. [REQ-CFG-01]
 
