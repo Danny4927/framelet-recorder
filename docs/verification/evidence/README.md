@@ -3,3 +3,5 @@
 Real-device, measurement, and CI-run evidence for roadmap exit criteria. Use [TEMPLATE.md](TEMPLATE.md) and the rules in the [verification framework](../README.md).
 
 - [2026-11-27 Linux container: mutation testing of framelet-core](2026-11-27-linux-container-mutation-core.md) (A-9)
+- [2026-11-29 CI on main: mutation testing of framelet-core](2026-11-29-ci-main-mutation-core.md) (A-9)
+- [2026-11-29 CI on main: foundation verified](2026-11-29-ci-main-foundation.md) (A-V1)
