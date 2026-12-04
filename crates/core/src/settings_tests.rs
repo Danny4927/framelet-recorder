@@ -132,3 +132,40 @@ fn settings_errors_are_actionable_messages() {
         "stored settings are larger than 65536 bytes"
     );
 }
+
+fn directory(value: &str) -> OutputDirectory {
+    OutputDirectory::new(value).unwrap()
+}
+
+#[cfg(unix)]
+const OTHER_ABSOLUTE: &str = "/srv/recordings";
+#[cfg(windows)]
+const OTHER_ABSOLUTE: &str = r"D:\recordings";
+
+#[test]
+fn output_location_prefers_the_chosen_directory() {
+    let settings = RecordingSettings {
+        output_directory: Some(directory(OTHER_ABSOLUTE)),
+        microphone_enabled_by_default: false,
+    };
+    let location = settings.output_location(Some(directory(ABSOLUTE)));
+    assert_eq!(location, OutputLocation::Chosen(directory(OTHER_ABSOLUTE)));
+    assert_eq!(location.directory(), Some(&directory(OTHER_ABSOLUTE)));
+}
+
+#[test]
+fn output_location_falls_back_to_platform_default() {
+    let location = RecordingSettings::default().output_location(Some(directory(ABSOLUTE)));
+    assert_eq!(
+        location,
+        OutputLocation::PlatformDefault(directory(ABSOLUTE))
+    );
+    assert_eq!(location.directory(), Some(&directory(ABSOLUTE)));
+}
+
+#[test]
+fn output_location_is_unavailable_without_any_directory() {
+    let location = RecordingSettings::default().output_location(None);
+    assert_eq!(location, OutputLocation::Unavailable);
+    assert_eq!(location.directory(), None);
+}

@@ -37,3 +37,7 @@ For intentional UI changes, render a candidate, inspect it, then explicitly acce
 ## Baseline update status for the storage/recovery UI
 
 The storage/recovery UI changes intentionally alter the default window, so the checked-in default PNG must be regenerated with `SLINT_SNAPSHOT_MODE=accept` and reviewed before the visual regression gate can pass. CI uploads the generated expected, actual, and diff images as the `slint-visual-regression` artifact, including when verification fails. Inspect the actual image before updating the checked-in baseline. Do not switch CI to accept mode or weaken verification.
+
+## Baseline update for the settings startup UI (C2 composition)
+
+The SPEICHERORT box gained the output-origin explanation, a settings warning line (hidden when there is no problem), and a scan button that is disabled until the startup report arrives. `default.png` was regenerated with `SLINT_SNAPSHOT_MODE=accept` on Linux and reviewed (initial state: "Noch nicht ermittelt", disabled scan button). No separate snapshot for the warning state exists yet.

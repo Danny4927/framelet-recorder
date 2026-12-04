@@ -8,6 +8,7 @@ build = "build.rs"
 
 [dependencies]
 framelet-core = { path = "../../crates/core", version = "0.1.0" }
+framelet-settings = { path = "../../crates/settings", version = "0.1.0" }
 framelet-storage = { path = "../../crates/storage", version = "0.1.0" }
 slint = { version = "=1.18.1", features = ["unstable-winit-030"] }
 
@@ -15,6 +16,8 @@ slint = { version = "=1.18.1", features = ["unstable-winit-030"] }
 slint-build = "=1.18.1"
 
 [dev-dependencies]
+# Shared fakes for startup tests (ADR-0021); never in [dependencies].
+framelet-core = { path = "../../crates/core", version = "0.1.0", features = ["contract-tests"] }
 slint-snapshot = { version = "=0.1.2", features = ["testing"] }
 
 [lints]

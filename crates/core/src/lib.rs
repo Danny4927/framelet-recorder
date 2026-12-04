@@ -15,6 +15,7 @@ pub mod data_plane;
 pub mod domain;
 pub mod ports;
 pub mod settings;
+pub mod settings_application;
 pub mod timeline;
 
 #[cfg(any(test, feature = "contract-tests"))]
@@ -22,3 +23,4 @@ pub mod contract;
 
 pub use application::*;
 pub use domain::*;
+pub use settings_application::{RecordingSettingsApplication, SettingsSnapshot};
