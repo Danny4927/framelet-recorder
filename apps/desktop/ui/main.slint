@@ -8,7 +8,10 @@ export component MainWindow inherits Window {
     in-out property <string> selected-mode: "Screen";
     in-out property <string> status-message: "Aufnahme noch nicht verfügbar";
     in-out property <string> output-directory: "";
-    in-out property <string> recovery-message: "Noch nicht geprüft";
+    in-out property <string> recovery-message: "Wird nach dem Laden der Einstellungen geprüft";
+    in-out property <string> output-origin: "";
+    in-out property <string> settings-message: "";
+    in-out property <bool> recovery-enabled: false;
     callback scan-recovery();
 
     VerticalLayout {
@@ -88,7 +91,7 @@ export component MainWindow inherits Window {
         Rectangle {
             background: #1a2230;
             border-radius: 12px;
-            height: 122px;
+            height: 150px;
             VerticalLayout {
                 padding: 12px;
                 spacing: 7px;
@@ -96,18 +99,30 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     Text {
-                        text: root.output-directory == "" ? "Wird beim Start gesetzt" : root.output-directory;
+                        text: root.output-directory == "" ? "Noch nicht ermittelt" : root.output-directory;
                         color: #e1e7f0;
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    Text { text: "Ordnerauswahl folgt"; color: #8491a5; vertical-alignment: center; }
+                }
+                Text {
+                    text: (root.output-origin == "" ? "" : root.output-origin + " ") + "Der Ort kommt aus den Einstellungen oder dem Standardordner; eine native Ordnerauswahl gibt es noch nicht.";
+                    color: #8491a5;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                if root.settings-message != "": Text {
+                    text: root.settings-message;
+                    color: #f2b96b;
+                    font-size: 11px;
+                    wrap: word-wrap;
                 }
                 HorizontalLayout {
                     spacing: 8px;
                     Button {
                         text: "Temporäre Dateien prüfen";
                         width: 190px;
+                        enabled: root.recovery-enabled;
                         clicked => { root.scan-recovery(); }
                     }
                     Text { text: root.recovery-message; color: #9aa8bb; vertical-alignment: center; overflow: elide; }

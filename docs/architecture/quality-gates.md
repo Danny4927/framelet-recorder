@@ -55,6 +55,13 @@ must be covered by an audit (own `cargo vet certify` or import) rather than a ne
 exemption, and the baseline should shrink over time (`cargo vet suggest`).
 `cargo vet --locked` runs in the `dependency-audit` CI job.
 
+Recorded deviation (5 December 2026): `pin-project-lite` 0.2.17 (transitive via
+slint → winit/accesskit → zbus) was yanked from crates.io, which fails the
+`cargo deny` yanked check. It was updated to 0.2.19, the next non-yanked release, and
+the baseline exemption was moved from 0.2.17 to 0.2.19 by maintainer decision instead
+of certifying the 0.2.17 → 0.2.19 delta (about 700 lines). The crate remains unaudited
+baseline; it is a candidate for `cargo vet certify` when the baseline is reduced.
+
 ## Architecture enforcement scope
 
 The architecture guard verifies:

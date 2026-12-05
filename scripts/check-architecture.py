@@ -170,8 +170,35 @@ def check_serialization_confined() -> None:
     print("Serialization dependencies are confined to crates/settings.")
 
 
+DESKTOP_SOURCES = ROOT / "apps/desktop/src"
+DESKTOP_COMPOSITION_ROOT = DESKTOP_SOURCES / "main.rs"
+CONCRETE_ADAPTER_REFERENCES = ("framelet_settings", "framelet_storage")
+
+
+def check_desktop_modules() -> None:
+    """Desktop modules forbid unsafe code; only main.rs names adapters.
+
+    ``main.rs`` is a Slint entry point with ``deny(unsafe_code)`` (ADR-0019);
+    every other module in the desktop crate must declare
+    ``#![forbid(unsafe_code)]`` and must not reference concrete adapter
+    crates, so the composition root stays the only place adapters are built.
+    """
+    for source in sorted(DESKTOP_SOURCES.rglob("*.rs")):
+        if source == DESKTOP_COMPOSITION_ROOT:
+            continue
+        text = source.read_text(encoding="utf-8")
+        relative = source.relative_to(ROOT)
+        if "#![forbid(unsafe_code)]" not in text:
+            fail(f"{relative} must declare #![forbid(unsafe_code)]")
+        found = [name for name in CONCRETE_ADAPTER_REFERENCES if name in text]
+        if found:
+            fail(f"{relative} references concrete adapters {found}; only main.rs composes them")
+    print("Desktop modules forbid unsafe code and leave adapter construction to main.rs.")
+
+
 if __name__ == "__main__":
     check_first_party_crates()
     check_core_boundary()
     check_contract_tests_feature()
     check_serialization_confined()
+    check_desktop_modules()
