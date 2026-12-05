@@ -56,6 +56,8 @@ Results on the working tree (on top of `6205b0c`, uncommitted):
 
 ## Verdict
 
+> Superseded for A-9 by [2026-11-29-ci-main-mutation-core.md](2026-11-29-ci-main-mutation-core.md) (full CI mutation run on `main` commit `e035633`). The text below is the historical local record.
+
 Pass on the uncommitted working tree: zero unjustified surviving mutants. This record is not the proof for ticking A-9: that requires ADR-0022 acceptance and a recorded mutation run on a committed SHA (the `mutants` CI full run on `main`).
 
 ### Follow-up 2026-11-28: equivalent mutant removed

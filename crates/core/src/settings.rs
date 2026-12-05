@@ -113,6 +113,42 @@ pub struct RecordingSettings {
     pub microphone_enabled_by_default: bool,
 }
 
+impl RecordingSettings {
+    /// Resolves where recordings go (REQ-STOR-06, ADR-0023 decision 12): the
+    /// explicitly chosen directory wins; without one the platform default
+    /// applies; without either no output location is available.
+    #[must_use]
+    pub fn output_location(&self, platform_default: Option<OutputDirectory>) -> OutputLocation {
+        match (&self.output_directory, platform_default) {
+            (Some(chosen), _) => OutputLocation::Chosen(chosen.clone()),
+            (None, Some(default)) => OutputLocation::PlatformDefault(default),
+            (None, None) => OutputLocation::Unavailable,
+        }
+    }
+}
+
+/// The resolved output location for recordings (value object).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OutputLocation {
+    /// The directory stored in the recording settings.
+    Chosen(OutputDirectory),
+    /// The platform default directory, because none is stored.
+    PlatformDefault(OutputDirectory),
+    /// Neither a stored nor a platform default directory is available.
+    Unavailable,
+}
+
+impl OutputLocation {
+    /// Returns the resolved directory, if any.
+    #[must_use]
+    pub const fn directory(&self) -> Option<&OutputDirectory> {
+        match self {
+            Self::Chosen(directory) | Self::PlatformDefault(directory) => Some(directory),
+            Self::Unavailable => None,
+        }
+    }
+}
+
 /// How an I/O operation on the settings store failed, without native types.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SettingsIoFailure {

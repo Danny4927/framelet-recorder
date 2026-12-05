@@ -37,3 +37,11 @@ For intentional UI changes, render a candidate, inspect it, then explicitly acce
 ## Baseline update status for the storage/recovery UI
 
 The storage/recovery UI changes intentionally alter the default window, so the checked-in default PNG must be regenerated with `SLINT_SNAPSHOT_MODE=accept` and reviewed before the visual regression gate can pass. CI uploads the generated expected, actual, and diff images as the `slint-visual-regression` artifact, including when verification fails. Inspect the actual image before updating the checked-in baseline. Do not switch CI to accept mode or weaken verification.
+
+## Baseline update for the settings startup UI (C2 composition)
+
+The SPEICHERORT box gained the output-origin explanation, a settings warning line (hidden when there is no problem), and a scan button that is disabled until the startup report arrives. `default.png` was regenerated with `SLINT_SNAPSHOT_MODE=accept` on Linux, with fontconfig resolving `sans-serif` to DejaVu Sans as on the CI runner, and reviewed (initial state: "Noch nicht ermittelt", disabled scan button). No separate snapshot for the warning state exists yet.
+
+## Rendering environment for baselines
+
+The renderer uses the system `sans-serif` font through fontconfig. CI (`ubuntu-24.04`) resolves it to DejaVu Sans. A machine that resolves it to another font (for example Inter) renders a different baseline, and CI then fails with several percent of differing pixels. Before accepting a baseline, check `fc-match sans-serif`; if it is not DejaVu Sans, point `FONTCONFIG_FILE` at a configuration that prepends `DejaVu Sans`, and confirm that the unchanged `main` baseline still verifies in that environment.
