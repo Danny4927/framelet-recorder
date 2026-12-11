@@ -1,0 +1,8 @@
+name: Linux build dependencies
+description: Install the Slint, PipeWire, ALSA and GStreamer build dependencies (scripts/install-linux-build-deps.sh).
+runs:
+  using: composite
+  steps:
+    - name: Install Slint, PipeWire, ALSA and GStreamer build dependencies
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/scripts/install-linux-build-deps.sh"

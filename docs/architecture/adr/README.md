@@ -25,7 +25,8 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0019](ADR-0019-slint-entry-points-deny-unsafe.md) | Slint-generated entry points use `deny(unsafe_code)` | Accepted — records existing exception |
 | [ADR-0020](ADR-0020-bounded-data-plane-and-source-loss.md) | Core-owned bounded data plane, overload policy, and source loss | Accepted (2026-11-28, maintainer); amends ADR-0012 decision 3 and ADR-0017 decision 5 |
 | [ADR-0021](ADR-0021-storage-media-hand-off-and-contract-suites.md) | Storage-to-media hand-off through the core, and shared port contract suites | Accepted (2026-11-28, maintainer); amends ADR-0012 decision 4, ADR-0014, ADR-0017 decision 5 |
-| [ADR-0022](ADR-0022-cargo-mutants-mutation-testing.md) | Mutation testing of `framelet-core` with cargo-mutants | Accepted (2026-11-28, maintainer) |
+| [ADR-0022](ADR-0022-cargo-mutants-mutation-testing.md) | Mutation testing of `framelet-core` with cargo-mutants | Accepted (2026-11-28, maintainer); decision 3 amended by ADR-0024 (full run weekly) |
 | [ADR-0023](ADR-0023-toml-settings-persistence.md) | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted; amends ADR-0012 decision 7 (settings port signature) |
+| [ADR-0024](ADR-0024-github-issues-and-proof-of-delivery.md) | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11, maintainer); supersedes the roadmap planning policy and former REQ-PROC-02 wording; amends ADR-0022 decision 3 |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.

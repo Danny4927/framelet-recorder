@@ -1,0 +1,153 @@
+name: Scheduled maintenance
+
+# Background agents, report-only (ADR-0024, docs/workflows/agentic-workflow.md):
+# - weekly supply-chain gates against main (new RustSec advisories appear
+#   without any code change);
+# - weekly full mutation run on framelet-core (ADR-0022);
+# - weekly documentation gardening by Claude, which only writes a report issue.
+# Results go to a single open issue labelled `report`; nothing is pushed.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-maintenance
+  cancel-in-progress: false
+
+jobs:
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-audit,cargo-deny,cargo-vet
+      - name: Audit RustSec advisories
+        run: cargo audit --deny unsound
+      - name: Check licenses, sources, bans and advisories
+        run: cargo deny check
+      - name: Check supply-chain audits and exemptions
+        run: cargo vet --locked
+
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Mutate all core code
+        run: cargo mutants -p framelet-core -j 2
+      - name: Upload mutation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutants-out-full
+          path: mutants.out/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  doc-gardening:
+    # Claude compares roadmap, traceability matrix, arc42, ADRs and open
+    # issues with the code and reports drift. Read-only on the repository;
+    # it may only create or comment on the report issue.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Check for Claude credentials
+        id: auth
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "${TOKEN}" ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "CLAUDE_CODE_OAUTH_TOKEN is not set; skipping documentation gardening."
+          fi
+      - name: Report documentation drift
+        if: steps.auth.outputs.available == 'true'
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are the documentation gardener for this repository. Read AGENTS.md and
+            docs/workflows/agentic-workflow.md first. Do not edit, commit or push anything.
+
+            Compare docs/architecture/implementation-roadmap.md, docs/verification/traceability.md,
+            docs/architecture/arc42.md, the ADR index and the open GitHub issues
+            (`gh issue list --state all --limit 200`) with the code on main. Report only concrete,
+            verifiable drift, each with file:line and the fact that contradicts it, for example:
+            a checked exit criterion without a proof link, a traceability state that the cited
+            tests do not support, an issue closed without a proof comment, a roadmap item without
+            an issue, an ADR still "Proposed" that the code already relies on, a broken statement
+            in arc42 about current state. No style suggestions, no speculation.
+
+            Post the result as one comment on the open issue titled "Maintenance report" with the
+            label `report` (create it with that title and label if none is open). Start the comment
+            with "Documentation gardening". If there is no drift, say so in one line.
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh issue create:*),Bash(gh issue comment:*)"
+            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
+
+  report:
+    needs: [supply-chain, mutants]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Post results to the maintenance report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
+          MUTANTS: ${{ needs.mutants.result }}
+        run: |
+          status="green"
+          if [ "${SUPPLY_CHAIN}" != "success" ] || [ "${MUTANTS}" != "success" ]; then status="red"; fi
+          {
+            echo "Scheduled maintenance run: ${RUN_URL}"
+            echo
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| supply-chain (cargo audit, deny, vet) | ${SUPPLY_CHAIN} |"
+            echo "| mutants (full framelet-core run) | ${MUTANTS} |"
+          } > report.md
+          issue="$(gh issue list --repo "${REPO}" --state open --label report --search 'in:title "Maintenance report"' --json number --jq '.[0].number // empty')"
+          if [ -z "${issue}" ] && [ "${status}" = "green" ]; then
+            echo "All green and no open report issue; nothing to post."
+            exit 0
+          fi
+          if [ -z "${issue}" ]; then
+            gh issue create --repo "${REPO}" --title "Maintenance report" --label report --body-file report.md
+          else
+            gh issue comment "${issue}" --repo "${REPO}" --body-file report.md
+          fi

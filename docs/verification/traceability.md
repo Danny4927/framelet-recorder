@@ -177,7 +177,7 @@ Rows REQ-CFG-01 … 05 are `automated-tested`: [ADR-0023](../architecture/adr/AD
 |---|---|---|---|---|---|---|
 | REQ-PERF-01 | Spec §8 targets measured with full RSS and published context; misses documented (Spec §1.3 #3, §8) | H | Measurement evidence | — | real-device-validated | open |
 | REQ-PROC-01 | UI controls invoke real use cases or are visibly unavailable; each increment ships a manual test procedure (Spec §4.6) | every phase | Review + UI procedure | — | ui-integrated | open |
-| REQ-PROC-02 | Planning kept as Markdown in the repository, not GitHub Issues (Spec §4.7) | every phase | Review | — | implemented | implemented |
+| REQ-PROC-02 | Work tracked as GitHub issues; documents stay authoritative; every completed issue records its proof (Spec §4.7, ADR-0024) | every phase | Unit tests of the policy/proof scripts + review | `scripts/test_check_pr_policy.py`, `scripts/test_issue_proof.py`, CI step "Test the PR policy and issue proof scripts" | automated-tested | automated-tested |
 | REQ-TEST-01 | Unit tests cover the Spec §10.1 areas (Spec §10.1) | every phase | Unit | — | automated-tested | open |
 | REQ-TEST-02 | Integration scenarios of Spec §10.2 run on every supported OS (Spec §10.2) | H | Integration tests + real-device evidence | — | real-device-validated | open |
 | REQ-ACC-01 | MVP acceptance criteria met (Spec §10.3) | H | Release review with linked evidence | — | real-device-validated | open |
