@@ -40,7 +40,7 @@ Stakeholders: end users (predictable private recordings), maintainers (auditable
 
 ## Planning and work tracking
 
-The authoritative project plan and progress tracking live in version-controlled Markdown files in this repository. GitHub Issues are not used for planning, backlog, bug, task, or phase tracking. Update the roadmap, specification, arc42 sections, and ADRs through reviewed Git changes as appropriate. Pull requests are used for code review and delivery only.
+Work is tracked as GitHub issues ([ADR-0024](adr/ADR-0024-github-issues-and-proof-of-delivery.md)): every open roadmap deliverable or exit criterion, bug, and planned change is an issue with acceptance criteria and the proof each needs; phases are milestones. Scope, exit criteria, requirement traceability and evidence stay authoritative in the version-controlled documents (SPECIFICATION.md, the [roadmap](implementation-roadmap.md), this document, ADRs, the [traceability matrix](../verification/traceability.md)), which the delivering pull request updates. One pull request closes one issue and carries a proof table; on merge, the proof (commits, CI results, evidence per criterion) is posted to the issue automatically, and an issue closed as completed without proof is reopened. The development workflow, including the agents that implement and review issues, is described in [agentic-workflow.md](../workflows/agentic-workflow.md); it is development tooling and not part of the product.
 
 ## 3. Context and Scope
 
@@ -317,8 +317,10 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0019 | Slint-generated entry points use `deny(unsafe_code)` | Accepted — records existing exception |
 | ADR-0020 | Core-owned bounded data plane, overload policy, and source loss | Accepted (2026-11-28) |
 | ADR-0021 | Storage-to-media hand-off through the core, and shared port contract suites | Accepted (2026-11-28) |
-| ADR-0022 | Mutation testing of `framelet-core` with cargo-mutants | Accepted (2026-11-28) |
-| ADR-0023 | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted |
+| ADR-0022 | Mutation testing of `framelet-core` with cargo-mutants | Accepted (2026-11-28); decision 3 amended by ADR-0024 |
+| ADR-0023 | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted; decision 5 amended by ADR-0025 |
+| ADR-0024 | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11); amends ADR-0022 decision 3 |
+| ADR-0025 | Move the serde pin to 1.0.230 and update crates hit by advisories and yanks | Accepted (2026-12-11); amends ADR-0023 decision 5 |
 
 ## 10. Quality Requirements
 

@@ -1,7 +1,7 @@
 # Framelet implementation roadmap
 
 **Status:** Binding delivery plan  
-**Last updated:** 4 December 2026 (re-sequenced 27 November 2026; see [ADR-0018](adr/ADR-0018-risk-first-resequencing-and-two-stage-media-decision.md))  
+**Last updated:** 11 December 2026 (work tracked as GitHub issues, [ADR-0024](adr/ADR-0024-github-issues-and-proof-of-delivery.md); re-sequenced 27 November 2026, [ADR-0018](adr/ADR-0018-risk-first-resequencing-and-two-stage-media-decision.md))  
 **Architecture authority:** [arc42](arc42.md), [ADR index](adr/README.md)  
 **Verification authority:** [Verification framework](../verification/README.md)  
 **Mandatory implementation style:** Domain-Driven Design (DDD) inside the application core, hexagonal architecture (ports and adapters), safe Rust, local-first operation.
@@ -19,7 +19,13 @@ The previous plan (Phases 0–8) made every capture phase wait for an open-ended
 
 ## Planning and tracking policy
 
-The project plan, phase breakdown, progress states, decisions, and open work are maintained as Markdown files in this Git repository (this roadmap, arc42, the specification, ADRs, and the [verification records](../verification/README.md)). **Do not create or maintain GitHub Issues for project planning, tasks, bugs, phase tracking, or backlog management.** Update the relevant Markdown document in the same PR as the implementation change. Pull requests remain the mechanism for proposing, reviewing, and delivering code.
+Since [ADR-0024](adr/ADR-0024-github-issues-and-proof-of-delivery.md) (11 December 2026) **work is tracked as GitHub issues** and delivered through pull requests; the full flow is in [agentic-workflow.md](../workflows/agentic-workflow.md).
+
+- **This roadmap defines *what* and *how it is proven*; issues track *the work*.** Phases, deliverables, exit criteria and their proof column stay here and are changed only through reviewed pull requests. Every open deliverable or exit criterion has an issue (milestone `Phase <X>`, label `roadmap`), linked in the [issue index](#issue-index) at the end of this document. An issue never redefines a criterion; if the work shows a criterion is wrong, change this file (and an ADR where required) in the pull request.
+- **One issue, one pull request.** The pull request says `Closes #<n>`, updates this roadmap, the traceability matrix, arc42 and ADRs as required, and contains a `## Proof` table that maps each acceptance criterion to its test, CI job or evidence record. The `pr-policy` check rejects pull requests without it.
+- **The proof is recorded in the issue.** On merge, the `issue-proof` workflow posts the merge and head commits, every CI result and the proof table to the issue. An issue closed as completed without that proof is reopened automatically. Criteria that need real-device evidence stay open (label `needs-real-device`) until the maintainer links the evidence record.
+- **Checking a criterion here** still requires the proof link in the proof column, as before; the issue comment is additional, not a substitute.
+- Bugs and planned changes outside the roadmap are issues too (templates in `.github/ISSUE_TEMPLATE/`). Security vulnerabilities are reported privately (SECURITY.md), never as public issues.
 
 ## How correctness and completeness are proven
 
@@ -35,7 +41,7 @@ The detailed rules are in the [verification framework](../verification/README.md
 
 Track four separate evidence states per requirement: **implemented**, **automated-tested**, **UI-integrated**, **real-device-validated**. Never conflate them.
 
-**Phase closure:** a phase is closed by a dedicated PR (or the last slice PR) that (1) sets every criterion's evidence link, (2) updates the traceability matrix, (3) updates this roadmap's status table, and (4) carries a reviewer sign-off. A criterion without a link stays unchecked.
+**Phase closure:** a phase is closed by a dedicated PR (or the last slice PR) that (1) sets every criterion's evidence link, (2) updates the traceability matrix, (3) updates this roadmap's status table, and (4) carries a reviewer sign-off. A criterion without a link stays unchecked. The phase's milestone is closed only when every issue in it is closed with a proof comment (or closed as not planned with a roadmap change explaining why).
 
 ## Delivery principle: vertical, UI-testable increments
 
@@ -268,6 +274,55 @@ Exit criteria and proof:
 | H-4 | Targets measured | [ ] Measurement evidence with hardware/software context; misses documented |
 | H-5 | Supply chain reviewed | [ ] `cargo audit`, `cargo deny`, `cargo vet` pass; native runtime/plugin inventory with licences published |
 | H-6 | Docs match shipped behaviour | [ ] arc42, ADRs, SPECIFICATION.md and README reviewed against the release build; unsupported list present |
+
+## Issue index
+
+Open work items as GitHub issues ([ADR-0024](adr/ADR-0024-github-issues-and-proof-of-delivery.md)), created 11 December 2026. Each issue repeats the criteria above with the proof it needs; this roadmap stays authoritative. Closed issues carry their proof comment. Add a row here when an issue for a roadmap item is created or split.
+
+| Phase | Issue | Roadmap items | Real-device evidence |
+|---|---|---|---|
+| process | [#31](https://github.com/Danny4927/framelet-recorder/issues/31) ci: adopt GitHub issues with proof of delivery (ADR-0024) | Process — ADR-0024 (no roadmap phase) | — |
+| A | [#32](https://github.com/Danny4927/framelet-recorder/issues/32) [A] REQ-CAP-04: explicit sample format on AudioBlock | Phase A — closes traceability row REQ-CAP-04 (blocks phase closure) | — |
+| A | [#33](https://github.com/Danny4927/framelet-recorder/issues/33) [A] REQ-CAP-02: prove narrow capture traits and frame ownership with the contract suite | Phase A — closes traceability row REQ-CAP-02 (blocks phase closure) | — |
+| A | [#34](https://github.com/Danny4927/framelet-recorder/issues/34) [A] REQ-ERR-01: typed error set covers every Spec §5.3 category | Phase A — closes traceability row REQ-ERR-01 (blocks phase closure) | — |
+| A | [#35](https://github.com/Danny4927/framelet-recorder/issues/35) [A] Close Phase A | Phase A — phase closure (roadmap 'Phase closure', verification framework §5) | — |
+| B | [#36](https://github.com/Danny4927/framelet-recorder/issues/36) [B1] Spike: Windows screen capture without first-party unsafe | Phase B — deliverable B1; exit criteria B-1…B-5 | yes |
+| B | [#37](https://github.com/Danny4927/framelet-recorder/issues/37) [B2] Spike: webcam capture on Windows and Linux | Phase B — deliverable B2; exit criteria B-1…B-5 | yes |
+| B | [#38](https://github.com/Danny4927/framelet-recorder/issues/38) [B3] Spike: encoder and licence matrix | Phase B — deliverable B3; exit criteria B-1…B-5 | yes |
+| C | [#39](https://github.com/Danny4927/framelet-recorder/issues/39) [C1] Production microphone capture adapter (promote the CPAL PoC) | Phase C — deliverable C1; exit criteria C-3, C-4 | — |
+| C | [#40](https://github.com/Danny4927/framelet-recorder/issues/40) [C1] Interim WAV media adapter implementing MediaPipelinePort | Phase C — deliverable C1; exit criterion C-2 (automated part) | — |
+| C | [#41](https://github.com/Danny4927/framelet-recorder/issues/41) [C1] Microphone recording slice in the desktop UI | Phase C — deliverable C1; exit criterion C-1 (Slice Definition of Done) | — |
+| C | [#42](https://github.com/Danny4927/framelet-recorder/issues/42) [C] Optional three-second countdown before capture | Phase C — Spec §4.2 step 7 (assigned to C in the traceability matrix) | — |
+| C | [#43](https://github.com/Danny4927/framelet-recorder/issues/43) [C-5] Microphone device loss: typed SourceLost, safe stop, recoverable output | Phase C — exit criterion C-5 | yes |
+| C | [#44](https://github.com/Danny4927/framelet-recorder/issues/44) [C-6] Real-device validation of microphone recording (Linux Wayland and Windows) | Phase C — exit criteria C-6 and the real-recording part of C-2 | yes |
+| C | [#45](https://github.com/Danny4927/framelet-recorder/issues/45) [C2] Native output-directory selection | Phase C — deliverable C2 (open part) | — |
+| C | [#46](https://github.com/Danny4927/framelet-recorder/issues/46) [C2] Save settings from the UI | Phase C — deliverable C2 (open part) | — |
+| C | [#47](https://github.com/Danny4927/framelet-recorder/issues/47) [C2] Default output directory: Videos/Framelet per platform convention | Phase C — deliverable C2 (open part) | — |
+| C | [#48](https://github.com/Danny4927/framelet-recorder/issues/48) [C2] Run the settings/startup UI procedure and record evidence | Phase C — deliverable C2 (composition delivered 4 December 2026, procedure not executed) | yes |
+| C | [#49](https://github.com/Danny4927/framelet-recorder/issues/49) [C] Storage hardening: path validation, untrusted fragments, file permissions, crash recovery | Phase C — storage rows assigned to C | — |
+| D | [#50](https://github.com/Danny4927/framelet-recorder/issues/50) [D-1] Provisional media backend decision | Phase D — deliverable 'Provisional backend ADR'; exit criterion D-1 | — |
+| D | [#51](https://github.com/Danny4927/framelet-recorder/issues/51) [D-2] Microphone recording in the target audio format | Phase D — deliverable 'Microphone → M4A/AAC'; exit criterion D-2 | yes |
+| D | [#52](https://github.com/Danny4927/framelet-recorder/issues/52) [D-3] Media failures never produce false success | Phase D — exit criterion D-3 | — |
+| D | [#53](https://github.com/Danny4927/framelet-recorder/issues/53) [D-4] Bounded backpressure under sustained load | Phase D — exit criterion D-4 | — |
+| D | [#54](https://github.com/Danny4927/framelet-recorder/issues/54) [D-5] Packaging pipeline for Windows and Linux | Phase D — deliverable 'Packaging pipeline'; exit criterion D-5; cross-cutting packaging rule | yes |
+| D | [#55](https://github.com/Danny4927/framelet-recorder/issues/55) [D-6] First measurements on the reference machines | Phase D — exit criterion D-6 | yes |
+| E | [#56](https://github.com/Danny4927/framelet-recorder/issues/56) [E1] Wayland screen capture slice (portal + PipeWire) | Phase E — deliverable E1; exit criteria E-1, E-2, E-3, E-6 | — |
+| E | [#57](https://github.com/Danny4927/framelet-recorder/issues/57) [E2] Windows screen capture slice (Windows Graphics Capture) | Phase E — deliverable E2; exit criteria E-1, E-2, E-3, E-6 (only if B1 = Go) | — |
+| E | [#58](https://github.com/Danny4927/framelet-recorder/issues/58) [E-4] A/V sync evidence for screen + microphone | Phase E — exit criterion E-4 | yes |
+| E | [#59](https://github.com/Danny4927/framelet-recorder/issues/59) [E-5] Real-platform evidence for screen capture | Phase E — exit criterion E-5 | yes |
+| F | [#60](https://github.com/Danny4927/framelet-recorder/issues/60) [F] Webcam-only recording slice with live preview | Phase F — exit criteria F-1, F-2, F-3 | — |
+| F | [#61](https://github.com/Danny4927/framelet-recorder/issues/61) [F-4/F-5] Webcam hot-unplug and real-platform evidence | Phase F — exit criteria F-4, F-5 | yes |
+| G | [#62](https://github.com/Danny4927/framelet-recorder/issues/62) [G] Screen + webcam picture-in-picture composition | Phase G — exit criteria G-1, G-2 (synthetic part) | — |
+| G | [#63](https://github.com/Danny4927/framelet-recorder/issues/63) [G-2/G-3] Long-run sync, drift and resource evidence | Phase G — exit criteria G-2 (evidence part), G-3 | yes |
+| G | [#64](https://github.com/Danny4927/framelet-recorder/issues/64) [G-4] All four modes pass their regression procedures in one build | Phase G — exit criterion G-4 | yes |
+| H | [#65](https://github.com/Danny4927/framelet-recorder/issues/65) [H-1] Real-device evidence for every advertised OS and mode | Phase H — exit criterion H-1; full scenario matrix | yes |
+| H | [#66](https://github.com/Danny4927/framelet-recorder/issues/66) [H-2] Fault matrix: disk full, permission denial, crash recovery on real filesystems | Phase H — exit criterion H-2 | yes |
+| H | [#67](https://github.com/Danny4927/framelet-recorder/issues/67) [H-3] Offline and privacy evidence | Phase H — exit criterion H-3 | yes |
+| H | [#68](https://github.com/Danny4927/framelet-recorder/issues/68) [H-4] Final measurements against SPECIFICATION.md §8 | Phase H — exit criterion H-4 | yes |
+| H | [#69](https://github.com/Danny4927/framelet-recorder/issues/69) [H-5] Supply-chain review and production backend approval | Phase H — exit criterion H-5; ADR-0018 stage 2 | — |
+| H | [#70](https://github.com/Danny4927/framelet-recorder/issues/70) [H-6] Docs match shipped behaviour; release notes | Phase H — exit criterion H-6 | — |
+| H | [#71](https://github.com/Danny4927/framelet-recorder/issues/71) [H] X11: test or mark explicitly unsupported | Phase H — deliverable 'X11 tested or explicitly marked unsupported' | — |
+| every phase | [#72](https://github.com/Danny4927/framelet-recorder/issues/72) [every phase] Enforce no unwrap()/expect() in production paths with clippy | Cross-cutting row assigned to every phase | — |
 
 ## Change control
 

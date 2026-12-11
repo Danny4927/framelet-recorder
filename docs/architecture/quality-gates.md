@@ -16,8 +16,17 @@ and the checks that deliberately remain informational.
 | Correctness | Workspace and PoC unit/integration/doc tests | Blocking |
 | Platforms | Linux and Windows build, lint and test jobs | Blocking |
 | Dependencies | RustSec audit, cargo-deny (licenses, sources, bans and advisories) and cargo-vet (supply-chain audits) | Blocking |
-| Test strength | cargo-mutants on `framelet-core` (diff-only on PRs touching `crates/core`, full on `main`), ADR-0022 | Blocking for the `mutants` job |
+| Test strength | cargo-mutants on `framelet-core` (diff-only on PRs touching `crates/core`; full run weekly in `scheduled.yml`), ADR-0022, ADR-0024 | Blocking for the `mutants` job |
 | Secrets | Gitleaks repository/history scan | Blocking |
+| Workflows | actionlint (syntax, expressions) and zizmor (template injection, unpinned actions, excessive permissions) in job `workflow-lint` | Blocking |
+| Delivery policy | `pr-policy` (`scripts/check-pr-policy.py`, ADR-0024): Conventional Commit title, `Closes #n`, filled-in `## Proof` table, no weakened safeguards (ignored/removed tests, new lint `allow`s, removed `forbid(unsafe_code)`, `continue-on-error`, new cargo-vet exemptions, `deny.toml` changes), ADR for new crates or port changes | Blocking; maintainer waivers via labels `policy-reviewed`, `adr-not-needed`, `no-issue` |
+| Aggregate | `ci-success` fails if any blocking job failed or was cancelled; required status check together with `pr-policy` | Blocking |
+
+## Proof and review around the gates
+
+- `issue-proof` posts each merged PR's commits, check results and proof table to the issues it closes and reopens issues closed without valid proof ([verification framework §6](../verification/README.md#6-proof-of-delivery-in-the-issue)).
+- `claude-review` adds an independent LLM review comment to every non-draft PR. It is advisory and does not block; the maintainer resolves its findings before merging.
+- `scheduled.yml` re-runs cargo audit/deny/vet weekly against `main`, because new RustSec advisories appear without code changes, and reports into one `report` issue.
 
 ## Informational reports
 
@@ -37,11 +46,13 @@ or compositor compatibility on end-user hardware.
 ## CI execution and caching
 
 - Superseded runs for the same pull request or branch are cancelled; runs on `main` are never cancelled.
+- Every job has `timeout-minutes`; third-party actions are pinned to full commit SHAs with the version in a comment and updated by Dependabot; checkouts do not persist credentials.
+- The Linux native build dependencies are installed by the composite action `.github/actions/linux-build-deps`, which runs `scripts/install-linux-build-deps.sh` (also usable for cloud development sessions).
 - Isolated PoCs run in a separate `poc` matrix job in parallel with the workspace jobs. Each PoC has its
   own Rust build cache, because the PoCs build into their own `target/` directories.
 - `cargo clippy --locked` already resolves and type-checks all targets, so no separate `cargo check` step runs.
-- `cargo-audit` and `cargo-deny` are installed as prebuilt release binaries via `taiki-e/install-action`
-  (already used for `cargo-llvm-cov`) instead of being compiled on every run.
+- `cargo-audit`, `cargo-deny` and `cargo-llvm-cov` are installed as prebuilt release binaries via `taiki-e/install-action`
+  instead of being compiled on every run.
   `cargo-vet` and `cargo-mutants` (pinned to 27.1.0) are installed the same way.
 
 ## Supply-chain audits (cargo-vet)
@@ -62,6 +73,13 @@ the baseline exemption was moved from 0.2.17 to 0.2.19 by maintainer decision in
 of certifying the 0.2.17 → 0.2.19 delta (about 700 lines). The crate remains unaudited
 baseline; it is a candidate for `cargo vet certify` when the baseline is reduced.
 
+Recorded deviation (11 December 2026, [ADR-0025](adr/ADR-0025-serde-pin-and-dependency-advisory-update.md)): RustSec
+advisories against `serde_json` 1.0.154 and yanked `serde`/`serde_core`/`serde_derive` 1.0.229 and
+`owned_ttf_parser` 0.25.1 failed the gate on an unchanged lockfile. The crates were updated to 1.0.157,
+1.0.230 and 0.25.3 (with `ab_glyph` 0.2.33, which the new `owned_ttf_parser` requires), and their baseline exemptions were moved to the new versions, as for `pin-project-lite`.
+They remain unaudited baseline. Importing the `isrg` audit set, trusting the publisher `dtolnay`, or
+certifying the deltas is left to the maintainer (issue #74).
+
 ## Architecture enforcement scope
 
 The architecture guard verifies:
@@ -81,7 +99,7 @@ tests, and significant structural decisions must remain documented in arc42 and 
 - PMD/Checkstyle: Java-specific.
 - cargo-geiger: first-party unsafe is forbidden; auditing unsafe internals in
   third-party crates remains a focused dependency-review task.
-- Mutation testing and hard coverage thresholds: defer until the domain behavior and
-  coverage baseline are more stable.
+- Hard coverage thresholds: defer until the domain behavior and coverage baseline are
+  more stable. (Mutation testing was introduced with ADR-0022.)
 - Performance gates: introduce only after repeatable workloads, target hardware and
   regression tolerances have been defined.

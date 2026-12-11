@@ -51,4 +51,16 @@ Standard durations: **smoke** 1 minute, **standard** 10 minutes, **soak** 60 min
 
 ## 5. Phase closure
 
-A phase is closed by a PR that links evidence for every exit criterion, updates the traceability states, updates the roadmap status table, and carries a reviewer sign-off. A criterion without a link stays unchecked.
+A phase is closed by a PR that links evidence for every exit criterion, updates the traceability states, updates the roadmap status table, and carries a reviewer sign-off. A criterion without a link stays unchecked. The phase milestone closes only when every issue in it carries its proof (section 6).
+
+## 6. Proof of delivery in the issue
+
+Work is tracked as GitHub issues ([ADR-0024](../architecture/adr/ADR-0024-github-issues-and-proof-of-delivery.md)). Every issue is closed with its proof, so the issue history answers "was this done, and how do we know?" without reading the code.
+
+1. **The issue states the proof up front.** Each acceptance criterion names the method from section 2 that will prove it (test, CI job, evidence record, review).
+2. **The pull request maps every criterion to concrete proof** in a `## Proof` table: the full test path (`crate::module::tests::name`), the CI job or step, or the evidence record path. Placeholders, missing rows or an unlinked issue fail the `pr-policy` check. The independent reviewer (agent and maintainer) checks that every cited test, job and record exists and can fail.
+3. **On merge, the proof is posted to the issue** by the `issue-proof` workflow: merge commit, verified head commit, the result of every CI check on that commit, and the proof table. If a required check (`ci-success`, `pr-policy`) did not pass or the table is missing, the issue is reopened with the label `proof-missing`.
+4. **Closing without proof is undone.** An issue closed as completed without a proof comment from the workflow or the owner is reopened. Close as *not planned* to drop work; record the reason in the roadmap.
+5. **Real-device proof is added by the maintainer.** A criterion that needs an evidence record stays open (label `needs-real-device`) until the record is committed and linked in the issue; the owner's proof comment (containing the marker `<!-- framelet-proof -->`) then documents commit, environment and record path.
+
+The issue comment does not replace the evidence rules above: evidence records, traceability states and the roadmap's proof column remain the authority, and an issue comment that contradicts them is a defect to fix.
