@@ -73,6 +73,13 @@ the baseline exemption was moved from 0.2.17 to 0.2.19 by maintainer decision in
 of certifying the 0.2.17 → 0.2.19 delta (about 700 lines). The crate remains unaudited
 baseline; it is a candidate for `cargo vet certify` when the baseline is reduced.
 
+Recorded deviation (11 December 2026, [ADR-0025](adr/ADR-0025-serde-pin-and-dependency-advisory-update.md)): RustSec
+advisories against `serde_json` 1.0.154 and yanked `serde`/`serde_core`/`serde_derive` 1.0.229 and
+`owned_ttf_parser` 0.25.1 failed the gate on an unchanged lockfile. The crates were updated to 1.0.157,
+1.0.230 and 0.25.3 (with `ab_glyph` 0.2.33, which the new `owned_ttf_parser` requires), and their baseline exemptions were moved to the new versions, as for `pin-project-lite`.
+They remain unaudited baseline. Importing the `isrg` audit set, trusting the publisher `dtolnay`, or
+certifying the deltas is left to the maintainer (issue #74).
+
 ## Architecture enforcement scope
 
 The architecture guard verifies:

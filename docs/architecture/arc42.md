@@ -318,8 +318,9 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0020 | Core-owned bounded data plane, overload policy, and source loss | Accepted (2026-11-28) |
 | ADR-0021 | Storage-to-media hand-off through the core, and shared port contract suites | Accepted (2026-11-28) |
 | ADR-0022 | Mutation testing of `framelet-core` with cargo-mutants | Accepted (2026-11-28); decision 3 amended by ADR-0024 |
-| ADR-0023 | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted |
+| ADR-0023 | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted; decision 5 amended by ADR-0025 |
 | ADR-0024 | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11); amends ADR-0022 decision 3 |
+| ADR-0025 | Move the serde pin to 1.0.230 and update crates hit by advisories and yanks | Accepted (2026-12-11); amends ADR-0023 decision 5 |
 
 ## 10. Quality Requirements
 
