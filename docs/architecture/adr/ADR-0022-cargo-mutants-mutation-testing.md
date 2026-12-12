@@ -1,7 +1,7 @@
 # ADR-0022: Mutation testing of `framelet-core` with cargo-mutants
 
 - **Date:** 27 November 2026
-- **Status:** Accepted — 28 November 2026, decided by the maintainer. Roadmap A-9 satisfied by the full CI mutation run on `main` commit `e035633` ([evidence](../../verification/evidence/2026-11-29-ci-main-mutation-core.md))
+- **Status:** Accepted — 28 November 2026, decided by the maintainer. Roadmap A-9 satisfied by the full CI mutation run on `main` commit `e035633` ([evidence](../../verification/evidence/2026-11-29-ci-main-mutation-core.md)). Decision 3 amended by [ADR-0024](ADR-0024-github-issues-and-proof-of-delivery.md) on 11 December 2026: the full run moved from every push to `main` to the weekly `scheduled.yml` workflow (and its `workflow_dispatch`); pull requests keep the diff-only run in `ci.yml`
 - **Related:** roadmap criterion A-9; [quality gates](../quality-gates.md); ADR-0021 (contract suites)
 
 ## Context

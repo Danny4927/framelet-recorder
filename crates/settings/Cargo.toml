@@ -7,9 +7,9 @@ license.workspace = true
 
 [dependencies]
 framelet-core = { path = "../core", version = "0.1.0" }
-# Reviewed in ADR-0023. Only this crate may depend on serde/toml
+# Reviewed in ADR-0023 (serde pin: ADR-0025). Only this crate may depend on serde/toml
 # (scripts/check-architecture.py).
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 toml = { version = "=1.2.3", default-features = false, features = ["std", "serde", "parse", "display"] }
 
 [dev-dependencies]

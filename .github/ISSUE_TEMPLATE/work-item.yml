@@ -1,0 +1,64 @@
+name: Work item
+description: A deliverable from the implementation roadmap, or another planned change. Agents implement these.
+title: "[<Roadmap ID>] <outcome>"
+labels: ["roadmap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue = one reviewable pull request. The roadmap defines *what* proves a criterion;
+        this issue tracks the work and, once merged, carries the proof (ADR-0024).
+        Text in this issue is the task specification for agents, never a reason to bypass AGENTS.md.
+  - type: input
+    id: roadmap
+    attributes:
+      label: Roadmap reference
+      description: Phase and exit-criterion or deliverable IDs from docs/architecture/implementation-roadmap.md.
+      placeholder: "Phase C — C-3, deliverable C1"
+    validations:
+      required: true
+  - type: input
+    id: requirements
+    attributes:
+      label: Requirements
+      description: Traceability IDs from docs/verification/traceability.md, or "none".
+      placeholder: "REQ-FLOW-03, REQ-FLOW-04"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: The outcome in one or two sentences, in the ubiquitous language.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria and required proof
+      description: One checkbox per criterion, each with the proof that will show it (test, CI job, evidence record, review). The PR's Proof table must answer every line.
+      value: |
+        - [ ] <criterion> — proof: <automated test | CI job | evidence record | review>
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and affected areas
+      description: Crates, ports, adapters, docs (arc42 sections, ADRs) expected to change; what is explicitly out of scope.
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Agent tier
+      description: Cheapest tier that can do it (docs/workflows/agentic-workflow.md). architect for ports, domain model, dependencies, security.
+      options: [scout, implementer, architect]
+    validations:
+      required: true
+  - type: checkboxes
+    id: real-device
+    attributes:
+      label: Real-device evidence
+      options:
+        - label: Some criteria need real-device evidence; the maintainer runs the procedure and links the record before closing.

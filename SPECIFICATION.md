@@ -178,7 +178,7 @@ Features must become testable through the running desktop application as soon as
 
 ### 4.7 Planning and work tracking
 
-Maintain project planning exclusively as Markdown in the Git repository. Do not create GitHub Issues for tasks, bugs, backlog items, or phase tracking. The roadmap and architecture/specification documents are the source of truth; update them through normal reviewed Git changes. Pull requests are used for reviewing and delivering implementation changes. [REQ-PROC-02]
+Track work as GitHub issues: every open roadmap deliverable or exit criterion, bug, and planned change is an issue with acceptance criteria and the proof each criterion needs. Scope, exit criteria, traceability and evidence remain authoritative in the version-controlled documents (this specification, the roadmap, arc42, ADRs, the traceability matrix), which the delivering pull request updates. Each pull request closes its issue and maps every acceptance criterion to its proof; an issue is complete only when that proof, including green required checks, is recorded in the issue. Development tooling only; the product itself stays local-first with no network service (ADR-0024). [REQ-PROC-02]
 
 ## 5. Architecture
 

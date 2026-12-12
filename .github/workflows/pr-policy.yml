@@ -1,0 +1,31 @@
+name: PR policy
+
+# Deterministic delivery rules (ADR-0024, scripts/check-pr-policy.py): issue
+# link, filled-in proof section, Conventional Commit title, no weakened
+# safeguards, ADR for dependency/port changes. Required status check `pr-policy`.
+# Runs on body edits and label changes as well, without rerunning the full CI.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check pull request against the delivery policy
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/check-pr-policy.py --event "$GITHUB_EVENT_PATH" --base "origin/${BASE_REF}"

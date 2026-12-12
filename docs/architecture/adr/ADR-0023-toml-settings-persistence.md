@@ -1,7 +1,7 @@
 # ADR-0023: Persist recording settings as a TOML file in a dedicated settings adapter
 
 - **Date:** 28 November 2026
-- **Status:** Accepted — 28 November 2026, decided by the maintainer (decisions 10–17 confirmed; cargo-vet exemption for toml/toml_parser kept, no line-by-line audit required at acceptance)
+- **Status:** Accepted — 28 November 2026, decided by the maintainer (decisions 10–17 confirmed; cargo-vet exemption for toml/toml_parser kept, no line-by-line audit required at acceptance). Decision 5 amended by [ADR-0025](ADR-0025-serde-pin-and-dependency-advisory-update.md) on 11 December 2026: `serde` is pinned to `=1.0.230` because 1.0.229 was yanked
 - **Amends:** ADR-0012 decision 7 — the settings port keeps "serialization and platform-specific locations in the adapter" but its signature changes (decision 2). The accepted text of ADR-0012 is not edited.
 - **Related:** ADR-0010, ADR-0011, ADR-0012, ADR-0014, ADR-0021, ADR-0022; roadmap C2 and criterion C-7; SPECIFICATION.md §7.1 (REQ-CFG-01 … REQ-CFG-05)
 

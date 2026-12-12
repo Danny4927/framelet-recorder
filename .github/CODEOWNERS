@@ -1,0 +1,19 @@
+# The maintainer owns the gates, the agent instructions and the evidence an
+# agent is judged by (ADR-0024). With a single maintainer GitHub cannot require
+# an approval of one's own pull requests, so the ruleset does not demand a
+# code-owner review: the maintainer's merge is the gate, and pr-policy flags
+# weakened safeguards in these paths. Add "require_code_owner_review" to
+# .github/rulesets/main.json once a second maintainer exists.
+*                                   @Danny4927
+/AGENTS.md                          @Danny4927
+/.claude/                           @Danny4927
+/.github/                           @Danny4927
+/scripts/                           @Danny4927
+/deny.toml                          @Danny4927
+/supply-chain/                      @Danny4927
+/rust-toolchain.toml                @Danny4927
+/.cargo/                            @Danny4927
+**/tests/                           @Danny4927
+**/*_tests.rs                       @Danny4927
+/docs/verification/                 @Danny4927
+/docs/architecture/adr/             @Danny4927

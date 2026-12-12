@@ -1,0 +1,95 @@
+name: Issue proof
+
+# Every delivered issue carries its proof (ADR-0024):
+# - when a pull request is merged, post a proof comment on each issue it
+#   closes (commits, required checks, evidence per acceptance criterion) and
+#   reopen the issue if the proof is incomplete;
+# - when an issue is closed as completed without a proof comment from this
+#   workflow or the owner, reopen it (maintenance reports labelled `report`
+#   are exempt).
+# Only GITHUB_TOKEN with issues:write is used; no code from the pull request
+# is executed (scripts run from the base branch checkout).
+
+on:
+  pull_request:
+    types: [closed]
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  post-proof:
+    name: Post proof to issues
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+      - name: Build and post proof comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/${REPO}/commits/${HEAD_SHA}/check-runs?per_page=100" > checks.json
+          python scripts/issue-proof.py comment --event "$GITHUB_EVENT_PATH" --checks checks.json \
+            --exclude "Post proof to issues" --exclude "Require proof before closing" > proof.json
+          jq -r '.body' proof.json > proof.md
+          green="$(jq -r '.all_green' proof.json)"
+          issues="$(jq -r '.issues[]' proof.json)"
+          if [ -z "${issues}" ]; then
+            echo "The pull request closes no issue; nothing to post."
+            exit 0
+          fi
+          for issue in ${issues}; do
+            gh issue comment "${issue}" --repo "${REPO}" --body-file proof.md
+            if [ "${green}" != "true" ]; then
+              gh issue edit "${issue}" --repo "${REPO}" --add-label proof-missing
+              gh issue reopen "${issue}" --repo "${REPO}" \
+                --comment "Reopened: the merged pull request does not prove delivery (see the proof comment above)."
+            fi
+          done
+
+  require-proof:
+    name: Require proof before closing
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.issue.state_reason == 'completed' &&
+      !contains(github.event.issue.labels.*.name, 'report')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Wait for a proof comment, otherwise reopen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # The merge that closes the issue also starts post-proof; give it time.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            gh api "repos/${REPO}/issues/${ISSUE}/comments?per_page=100" > comments.json
+            if python scripts/issue-proof.py has-proof --comments comments.json; then
+              echo "Proof comment found."
+              exit 0
+            fi
+            echo "No proof comment yet (attempt ${attempt}); waiting."
+            sleep 30
+          done
+          gh issue edit "${ISSUE}" --repo "${REPO}" --add-label proof-missing
+          gh issue reopen "${ISSUE}" --repo "${REPO}" --comment "Reopened: an issue is closed as completed only with a proof comment, posted automatically when the delivering pull request (\`Closes #${ISSUE}\`) is merged. To close it without delivery, close it as *not planned*."
