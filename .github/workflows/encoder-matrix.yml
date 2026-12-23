@@ -21,7 +21,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     env:
-      GSTREAMER_VERSION: 1.26.10
+      GSTREAMER_VERSION: 1.28.10
+      FFMPEG_VERSION: 8.0.1
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -30,7 +31,7 @@ jobs:
       - name: Install GStreamer and ffmpeg
         shell: pwsh
         run: |
-          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.msi"
+          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.exe"
           $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
           Invoke-WebRequest "$base/$name" -OutFile $name
           $expected = ((Invoke-WebRequest "$base/$name.sha256sum").ToString() -split '\s+')[0]
@@ -38,13 +39,14 @@ jobs:
           if ($actual -ne $expected) { throw "checksum mismatch: $actual" }
           "$name $actual"
           $root = "C:\gst"
-          $p = Start-Process msiexec -Wait -PassThru -ArgumentList "/i $name /qn INSTALLLEVEL=1000 INSTALLDIR=$root"
-          if ($p.ExitCode -ne 0) { throw "msiexec failed: $($p.ExitCode)" }
+          $p = Start-Process ".\$name" -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/TYPE=full", "/DIR=$root"
+          if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
           $tool = Get-ChildItem $root, "C:\gstreamer", "C:\Program Files\gstreamer" -Recurse -Filter gst-launch-1.0.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $tool) { throw "gst-launch-1.0.exe not found" }
           $tool.DirectoryName
           $tool.DirectoryName >> $env:GITHUB_PATH
-          choco install ffmpeg -y --no-progress | Select-Object -Last 3
+          choco install ffmpeg --version $env:FFMPEG_VERSION -y --no-progress | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { choco search ffmpeg --exact --all-versions | Select-Object -First 8; throw "ffmpeg install failed" }
       - name: Describe the system
         shell: pwsh
         run: |
