@@ -4,16 +4,14 @@ Framelet uses headless Slint rendering through slint-snapshot, without a physica
 
 ## Coverage
 
-- Fixed 760 × 560 logical-pixel main-window screenshot.
+- Fixed 760 × 680 logical-pixel screenshots of three main-window states: `default` (before settings and devices are loaded), `recording`, and `messages` (every message at once; the controls must stay visible).
 - Deterministic software rendering.
 - Checked-in PNG reference image and pixel comparison.
 - Expected, actual, and diff artifacts when comparison fails.
 
 ## Checked-in reference image
 
-The initial 760 × 560 PNG was rendered from the compiled Slint UI and reviewed. It is stored at:
-
-`apps/desktop/tests/snapshots/main-window/default.png`
+The PNGs were rendered from the compiled Slint UI and reviewed. They are stored in `apps/desktop/tests/snapshots/main-window/`.
 
 CI runs the visual test explicitly with `FRAMELET_RUN_VISUAL_TESTS=1` and
 `SLINT_SNAPSHOT_MODE=verify`. It never creates or accepts a new baseline automatically.
@@ -28,7 +26,8 @@ Inspect artifacts under target/slint-snapshots/. For intentional UI changes, reg
 with SLINT_SNAPSHOT_MODE=accept, review the PNG, and commit the reference.
 
 Keep dimensions, scale factor, renderer, fonts, and embedded resources fixed. Add separate
-snapshots for selected modes, camera preview, recording, paused, and error states.
+snapshots for selected modes and the camera preview when they exist. Create a new window for
+each state: changing a shown window starts colour transitions and makes the picture depend on time.
 
 For intentional UI changes, render a candidate, inspect it, then explicitly accept it with
 `SLINT_SNAPSHOT_MODE=accept`. Never accept a changed reference without reviewing the PNG.
@@ -41,6 +40,10 @@ The storage/recovery UI changes intentionally alter the default window, so the c
 ## Baseline update for the settings startup UI (C2 composition)
 
 The SPEICHERORT box gained the output-origin explanation, a settings warning line (hidden when there is no problem), and a scan button that is disabled until the startup report arrives. `default.png` was regenerated with `SLINT_SNAPSHOT_MODE=accept` on Linux, with fontconfig resolving `sans-serif` to DejaVu Sans as on the CI runner, and reviewed (initial state: "Noch nicht ermittelt", disabled scan button). No separate snapshot for the warning state exists yet.
+
+## Baseline update for microphone recording (C1)
+
+The window was redesigned for microphone recording and grew to 760 × 680. All three references were accepted on 23 December 2026 with `sans-serif` resolving to DejaVu Sans, after the previous baseline from `main` had verified in the same environment, and reviewed. The CI step runs the whole test file instead of naming one test, because a renamed test would silently match nothing.
 
 ## Rendering environment for baselines
 

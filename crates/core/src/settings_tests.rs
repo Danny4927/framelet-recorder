@@ -79,6 +79,7 @@ fn defaults_use_the_platform_directory_and_keep_the_microphone_off() {
     let defaults = RecordingSettings::default();
     assert_eq!(defaults.output_directory, None);
     assert!(!defaults.microphone_enabled_by_default);
+    assert!(defaults.countdown_enabled);
 }
 
 #[test]
@@ -86,6 +87,7 @@ fn loaded_settings_report_an_error_only_after_a_failed_load() {
     let stored = RecordingSettings {
         output_directory: Some(OutputDirectory::new(ABSOLUTE).unwrap()),
         microphone_enabled_by_default: true,
+        countdown_enabled: false,
     };
     let loaded = LoadedSettings::stored(stored.clone());
     assert_eq!(loaded.settings, stored);
@@ -147,6 +149,7 @@ fn output_location_prefers_the_chosen_directory() {
     let settings = RecordingSettings {
         output_directory: Some(directory(OTHER_ABSOLUTE)),
         microphone_enabled_by_default: false,
+        countdown_enabled: false,
     };
     let location = settings.output_location(Some(directory(ABSOLUTE)));
     assert_eq!(location, OutputLocation::Chosen(directory(OTHER_ABSOLUTE)));

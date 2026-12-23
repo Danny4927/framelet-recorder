@@ -87,6 +87,7 @@ mod tests {
         fake.save(&RecordingSettings {
             output_directory: Some(directory(STORED)),
             microphone_enabled_by_default: false,
+            countdown_enabled: false,
         })
         .unwrap();
         let scanned = RefCell::new(None);

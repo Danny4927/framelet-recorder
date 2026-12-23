@@ -417,9 +417,14 @@ fn illegal_commands_never_reach_a_port() {
 
     h.app.start(id(14)).unwrap();
     let before = h.log.entries();
-    assert!(h.app.cancel(id(14)).is_err());
     assert!(h.app.start(id(14)).is_err());
     assert_eq!(h.log.entries(), before);
+
+    h.app.stop(id(14)).unwrap();
+    let before = h.log.entries();
+    assert!(h.app.cancel(id(14)).is_err());
+    assert_eq!(h.log.entries(), before);
+    assert_eq!(h.app.state(id(14)).unwrap(), RecordingState::Completed);
 }
 
 #[test]
@@ -876,4 +881,116 @@ fn application_errors_describe_failures_and_count_further_ones() {
         lost_more.to_string(),
         "recording stopped: Microphone source lost (+1 further failure(s))"
     );
+}
+
+#[test]
+fn discarding_an_active_recording_stops_capture_and_removes_the_candidate() {
+    for paused in [false, true] {
+        let mut h = harness();
+        h.app
+            .prepare(request(60, RecordingMode::Screen, true))
+            .unwrap();
+        h.app.start(id(60)).unwrap();
+        if paused {
+            h.app.pause(id(60)).unwrap();
+        }
+        let before = h.log.calls().len();
+        assert_eq!(h.app.cancel(id(60)).unwrap(), RecordingState::Cancelled);
+        assert_eq!(
+            h.log.calls()[before..],
+            [
+                "screen.stop",
+                "microphone.stop",
+                "media.abort",
+                "storage.abort"
+            ]
+        );
+        assert_eq!(h.log.events().last().unwrap(), "event:cancelled");
+        assert_eq!(h.app.session(id(60)).unwrap().artifact(), None);
+        assert!(h.microphone.active().is_empty());
+    }
+}
+
+#[test]
+fn discard_reports_a_capture_that_could_not_be_stopped() {
+    let mut h = harness();
+    h.app
+        .prepare(request(61, RecordingMode::Microphone, false))
+        .unwrap();
+    h.app.start(id(61)).unwrap();
+    h.faults.add("microphone.stop");
+    match h.app.cancel(id(61)).unwrap_err() {
+        ApplicationError::CleanupIncomplete { state, failures } => {
+            assert_eq!(state, RecordingState::Cancelled);
+            assert_eq!(failures.len(), 1);
+            assert_eq!(
+                failures[0].capability,
+                RecordingCapability::MicrophoneCapture
+            );
+        }
+        other => panic!("unexpected error: {other:?}"),
+    }
+    assert!(h.log.calls().contains(&"storage.abort".to_owned()));
+}
+
+#[test]
+fn audio_loss_completes_degraded_and_is_published_before_completion() {
+    let mut h = harness();
+    h.app
+        .prepare(request(62, RecordingMode::Microphone, false))
+        .unwrap();
+    h.app.start(id(62)).unwrap();
+    // The fake pipeline does not consume before drain: 8 blocks fit, 2 are lost.
+    let session = h.microphone.active().remove(0);
+    h.microphone.produce(&session, 10);
+    assert_eq!(h.app.stop(id(62)).unwrap(), RecordingState::Completed);
+    let loss = AudioLoss {
+        lost_frames: 960,
+        discontinuities: 1,
+    };
+    let recorded = h.app.session(id(62)).unwrap();
+    assert_eq!(recorded.audio_loss(), Some(loss));
+    assert!(recorded.is_degraded());
+    let events = h.log.events();
+    assert_eq!(
+        events[events.len() - 2..],
+        ["event:audio_lost", "event:completed"]
+    );
+}
+
+#[test]
+fn a_recording_without_loss_is_not_degraded() {
+    let mut h = harness();
+    h.app
+        .prepare(request(63, RecordingMode::Microphone, false))
+        .unwrap();
+    h.app.start(id(63)).unwrap();
+    let session = h.microphone.active().remove(0);
+    h.microphone.produce(&session, 8);
+    h.app.stop(id(63)).unwrap();
+    let recorded = h.app.session(id(63)).unwrap();
+    assert_eq!(recorded.audio_loss(), None);
+    assert!(!recorded.is_degraded());
+    assert!(!h.log.events().contains(&"event:audio_lost".to_owned()));
+}
+
+#[test]
+fn pipeline_failure_while_recording_stops_without_publishing() {
+    let mut h = harness();
+    h.faults.add("media.start.crash");
+    h.faults.add("media.drain");
+    h.app
+        .prepare(request(64, RecordingMode::Microphone, false))
+        .unwrap();
+    h.app.start(id(64)).unwrap();
+    let error = h.app.process_source_losses(id(64)).unwrap_err();
+    assert_eq!(
+        failed_capability(&error),
+        Some(RecordingCapability::MediaPipeline)
+    );
+    assert_eq!(h.app.state(id(64)).unwrap(), RecordingState::Failed);
+    let calls = h.log.calls();
+    assert!(calls.contains(&"microphone.stop".to_owned()));
+    assert!(!calls.contains(&"storage.publish".to_owned()));
+    assert!(!calls.contains(&"storage.abort".to_owned()));
 }

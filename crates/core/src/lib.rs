@@ -11,6 +11,7 @@
 //! them.
 
 pub mod application;
+pub mod countdown;
 pub mod data_plane;
 pub mod domain;
 pub mod ports;
@@ -19,8 +20,12 @@ pub mod settings_application;
 pub mod timeline;
 
 #[cfg(any(test, feature = "contract-tests"))]
+// Test support only: a contract suite reports a violation by panicking.
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 pub mod contract;
 
 pub use application::*;
 pub use domain::*;
-pub use settings_application::{RecordingSettingsApplication, SettingsSnapshot};
+pub use settings_application::{
+    ChooseDirectoryError, RecordingSettingsApplication, SettingsSnapshot,
+};

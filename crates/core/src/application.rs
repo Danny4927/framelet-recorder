@@ -16,8 +16,8 @@ use framelet_capture_api::SourceId;
 
 use crate::data_plane::{MediaSinks, StreamMonitor};
 use crate::domain::{
-    DomainError, RecordingConfiguration, RecordingId, RecordingSession, RecordingState, SourceKind,
-    SourceLossOutcome,
+    AudioLoss, DomainError, RecordingConfiguration, RecordingId, RecordingSession, RecordingState,
+    SourceKind, SourceLossOutcome,
 };
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
@@ -239,12 +239,19 @@ pub trait RecordingUseCases: Send {
     /// session records. For each lost source it publishes
     /// [`RecordingEvent::SourceLost`] and applies the mode-dependent
     /// [`SourceLossOutcome`]: continue without the optional microphone, or
-    /// stop without publishing. Outside capture it returns the state unchanged.
+    /// stop without publishing. A media pipeline that failed and released its
+    /// streams ends the recording the same way, through [`Self::stop`], which
+    /// reports the pipeline's typed error. Outside capture it returns the state
+    /// unchanged.
     fn process_source_losses(
         &mut self,
         recording_id: RecordingId,
     ) -> Result<RecordingState, ApplicationError>;
-    /// Cancels preparation or a ready session and releases its resources.
+    /// Cancels a prepared session or discards an active recording.
+    ///
+    /// Stops every source, releases the pipeline, and removes the temporary
+    /// output. Inbound adapters must warn the user before discarding an active
+    /// recording (REQ-LIFE-12).
     fn cancel(&mut self, recording_id: RecordingId) -> Result<RecordingState, ApplicationError>;
     /// Queries the current lifecycle state.
     fn state(&self, recording_id: RecordingId) -> Result<RecordingState, ApplicationError>;
@@ -510,6 +517,32 @@ impl RecordingApplication {
         losses
     }
 
+    /// Records and publishes audio lost by the stopped captures, if any.
+    fn record_audio_loss(
+        &mut self,
+        index: usize,
+        stopped: &[StartedCapture],
+    ) -> Result<(), DomainError> {
+        for stats in stopped
+            .iter()
+            .filter(|capture| capture.kind == SourceKind::Microphone)
+            .map(|capture| capture.monitor.stats())
+            .filter(|stats| stats.discontinuities > 0)
+        {
+            let loss = AudioLoss {
+                lost_frames: stats.lost_audio_frames,
+                discontinuities: stats.discontinuities,
+            };
+            let session = &mut self.sessions[index].session;
+            session.record_audio_loss(loss)?;
+            self.ports.events.publish(RecordingEvent::AudioLost {
+                recording_id: session.id(),
+                loss,
+            });
+        }
+        Ok(())
+    }
+
     /// Marks a session failed, publishes the fact, and returns the error.
     fn fail_session(&mut self, index: usize, error: ApplicationError) -> ApplicationError {
         let managed = &mut self.sessions[index];
@@ -735,6 +768,7 @@ impl RecordingUseCases for RecordingApplication {
         let mut failures = Vec::new();
         let stopped = Self::stop_captures(&mut self.ports, &mut resources, &mut failures);
         // Producers are stopped, so every monitor now shows its final state.
+        let audio_loss = self.record_audio_loss(index, &stopped);
         let lost = stopped
             .into_iter()
             .filter(|capture| capture.monitor.source_lost())
@@ -748,7 +782,7 @@ impl RecordingUseCases for RecordingApplication {
             };
             return Err(self.fail_session(index, error));
         }
-        if let Some(error) = losses.error {
+        if let Some(error) = losses.error.or(audio_loss.err().map(Into::into)) {
             return Err(self.fail_session(index, error));
         }
         if !failures.is_empty() {
@@ -794,8 +828,16 @@ impl RecordingUseCases for RecordingApplication {
             .partition(|capture| capture.monitor.source_lost());
         resources.captures = live;
         if lost.is_empty() {
+            let pipeline_failed = resources
+                .captures
+                .iter()
+                .any(|capture| capture.monitor.stats().consumer_closed);
             self.sessions[index].resources = Some(resources);
-            return Ok(state);
+            return if pipeline_failed {
+                self.stop(id)
+            } else {
+                Ok(state)
+            };
         }
 
         let losses = self.record_losses(index, lost);
@@ -837,12 +879,21 @@ impl RecordingUseCases for RecordingApplication {
                 RecordingState::Idle,
                 RecordingState::Preparing,
                 RecordingState::Ready,
+                RecordingState::Recording,
+                RecordingState::Paused,
             ],
             RecordingState::Ready,
         )?;
         let failures = match self.sessions[index].resources.take() {
-            Some(resources) => {
-                Self::release_prepared(&mut self.ports, &resources.media, &resources.storage)
+            Some(mut resources) => {
+                let mut failures = Vec::new();
+                Self::stop_captures(&mut self.ports, &mut resources, &mut failures);
+                failures.extend(Self::release_prepared(
+                    &mut self.ports,
+                    &resources.media,
+                    &resources.storage,
+                ));
+                failures
             }
             None => Vec::new(),
         };

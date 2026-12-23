@@ -1,143 +1,257 @@
-import { Button } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, Palette, ScrollView } from "std-widgets.slint";
+
+component ModeCard inherits Rectangle {
+    in property <string> badge;
+    in property <string> label;
+    in property <string> note;
+    in property <bool> available;
+    height: 64px;
+    min-width: 0px;
+    preferred-width: 351px;
+    horizontal-stretch: 1;
+    background: root.available ? #263b58 : #161c27;
+    border-width: root.available ? 2px : 1px;
+    border-color: root.available ? #6aa8ff : #2b3545;
+    border-radius: 12px;
+    accessible-role: text;
+    accessible-label: root.label + ". " + root.note;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Text { text: root.badge; width: 48px; color: root.available ? #8fc0ff : #5d6b80; font-size: 20px; vertical-alignment: center; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.label; color: root.available ? #f5f7fb : #8491a5; font-size: 14px; font-weight: 600; }
+            Text { text: root.note; color: root.available ? #b9c6d8 : #8491a5; font-size: 11px; }
+        }
+    }
+}
+
+component Panel inherits Rectangle {
+    in property <string> heading;
+    background: #1a2230;
+    border-radius: 12px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text { text: root.heading; color: #8491a5; font-size: 10px; font-weight: 700; }
+        @children
+    }
+}
 
 export component MainWindow inherits Window {
     title: "Framelet";
     width: 760px;
-    height: 560px;
+    height: 680px;
     background: #10141c;
-    in-out property <string> selected-mode: "Screen";
-    in-out property <string> status-message: "Aufnahme noch nicht verfügbar";
+
+    // Settings and recovery.
+    in-out property <string> status-message: "";
     in-out property <string> output-directory: "";
-    in-out property <string> recovery-message: "Wird nach dem Laden der Einstellungen geprüft";
     in-out property <string> output-origin: "";
     in-out property <string> settings-message: "";
+    in-out property <string> recovery-message: "Wird nach dem Laden der Einstellungen geprüft";
     in-out property <bool> recovery-enabled: false;
+    // True while settings are loaded or saved or the folder dialog is open.
+    in-out property <bool> settings-busy: true;
+    in-out property <bool> countdown-enabled: true;
+
+    // Recorder: "idle", "busy", "countdown", "recording", or "paused".
+    in-out property <string> phase: "idle";
+    in-out property <string> headline: "Bereit";
+    in-out property <string> result-message: "";
+    in-out property <string> result-tone: "neutral";
+    in-out property <[string]> microphones: [];
+    in-out property <int> microphone-index: -1;
+    in-out property <string> microphone-message: "Mikrofone werden gesucht …";
+    in-out property <bool> microphones-busy: true;
+    in-out property <bool> confirm-discard: false;
+    in-out property <bool> closing: false;
+
     callback scan-recovery();
+    callback choose-directory();
+    callback countdown-toggled(bool);
+    callback refresh-microphones();
+    callback microphone-selected(int);
+    callback start-recording();
+    callback pause-recording();
+    callback resume-recording();
+    callback stop-recording();
+    callback discard-recording();
+
+    // The window has its own dark colours; the controls must match them.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    property <bool> idle: root.phase == "idle" && !root.closing;
+    property <bool> capturing: root.phase == "recording" || root.phase == "paused";
 
     VerticalLayout {
-        padding: 28px;
-        spacing: 18px;
+        padding: 24px;
+        spacing: 14px;
         HorizontalLayout {
+            alignment: start;
             spacing: 10px;
             Text { text: "framelet"; color: #f5f7fb; font-size: 27px; font-weight: 700; }
             Text { text: "CAPTURE. SAVE. DONE."; color: #8491a5; font-size: 10px; vertical-alignment: center; }
         }
-        Text { text: "Was möchtest du aufnehmen?"; color: #f5f7fb; font-size: 22px; font-weight: 600; }
-        VerticalLayout {
-            spacing: 12px;
-            HorizontalLayout {
-                spacing: 12px;
-                Rectangle {
-                    height: 82px;
-                    background: root.selected-mode == "Screen" ? #263b58 : #1a2230;
-                    border-width: root.selected-mode == "Screen" ? 2px : 1px;
-                    border-color: root.selected-mode == "Screen" ? #6aa8ff : #2b3545;
-                    border-radius: 12px;
-                    TouchArea { clicked => { root.selected-mode = "Screen"; } }
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 12px;
-                        Text { text: "SCR"; color: #8fc0ff; font-size: 23px; vertical-alignment: center; }
-                        Text { text: "Bildschirm"; color: #f5f7fb; font-size: 15px; font-weight: 600; vertical-alignment: center; }
-                    }
-                }
-                Rectangle {
-                    height: 82px;
-                    background: root.selected-mode == "Microphone" ? #263b58 : #1a2230;
-                    border-width: root.selected-mode == "Microphone" ? 2px : 1px;
-                    border-color: root.selected-mode == "Microphone" ? #6aa8ff : #2b3545;
-                    border-radius: 12px;
-                    TouchArea { clicked => { root.selected-mode = "Microphone"; } }
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 12px;
-                        Text { text: "MIC"; color: #8fc0ff; font-size: 23px; vertical-alignment: center; }
-                        Text { text: "Mikrofon"; color: #f5f7fb; font-size: 15px; font-weight: 600; vertical-alignment: center; }
-                    }
-                }
-            }
-            HorizontalLayout {
-                spacing: 12px;
-                Rectangle {
-                    height: 82px;
-                    background: root.selected-mode == "Webcam" ? #263b58 : #1a2230;
-                    border-width: root.selected-mode == "Webcam" ? 2px : 1px;
-                    border-color: root.selected-mode == "Webcam" ? #6aa8ff : #2b3545;
-                    border-radius: 12px;
-                    TouchArea { clicked => { root.selected-mode = "Webcam"; } }
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 12px;
-                        Text { text: "CAM"; color: #8fc0ff; font-size: 23px; vertical-alignment: center; }
-                        Text { text: "Webcam"; color: #f5f7fb; font-size: 15px; font-weight: 600; vertical-alignment: center; }
-                    }
-                }
-                Rectangle {
-                    height: 82px;
-                    background: root.selected-mode == "ScreenAndWebcam" ? #263b58 : #1a2230;
-                    border-width: root.selected-mode == "ScreenAndWebcam" ? 2px : 1px;
-                    border-color: root.selected-mode == "ScreenAndWebcam" ? #6aa8ff : #2b3545;
-                    border-radius: 12px;
-                    TouchArea { clicked => { root.selected-mode = "ScreenAndWebcam"; } }
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 12px;
-                        Text { text: "SC+"; color: #8fc0ff; font-size: 23px; vertical-alignment: center; }
-                        Text { text: "Bildschirm + Webcam"; color: #f5f7fb; font-size: 15px; font-weight: 600; vertical-alignment: center; }
-                    }
-                }
-            }
-        }
-        Rectangle {
-            background: #1a2230;
-            border-radius: 12px;
-            height: 150px;
+        // Long messages scroll here; the recording controls below stay visible.
+        ScrollView {
+            vertical-stretch: 1;
+            min-height: 0px;
             VerticalLayout {
-                padding: 12px;
-                spacing: 7px;
-                Text { text: "SPEICHERORT"; color: #8491a5; font-size: 10px; font-weight: 700; }
-                HorizontalLayout {
-                    spacing: 8px;
+                padding: 0px;
+                spacing: 14px;
+                alignment: start;
+                Text { text: "Was möchtest du aufnehmen?"; color: #f5f7fb; font-size: 20px; font-weight: 600; }
+                GridLayout {
+                    spacing: 10px;
+                    Row {
+                        ModeCard { badge: "MIC"; label: "Mikrofon"; note: "Ausgewählt"; available: true; }
+                        ModeCard { badge: "SCR"; label: "Bildschirm"; note: "Noch nicht verfügbar"; available: false; }
+                    }
+                    Row {
+                        ModeCard { badge: "CAM"; label: "Webcam"; note: "Noch nicht verfügbar"; available: false; }
+                        ModeCard { badge: "SC+"; label: "Bildschirm + Webcam"; note: "Noch nicht verfügbar"; available: false; }
+                    }
+                }
+                Panel {
+                    heading: "MIKROFON";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            accessible-label: "Mikrofon";
+                            model: root.microphones;
+                            current-index <=> root.microphone-index;
+                            enabled: root.idle && !root.microphones-busy && root.microphones.length > 0;
+                            selected => { root.microphone-selected(self.current-index); }
+                        }
+                        Button {
+                            text: "Aktualisieren";
+                            enabled: root.idle && !root.microphones-busy;
+                            clicked => { root.refresh-microphones(); }
+                        }
+                    }
+                    if root.microphone-message != "": Text {
+                        text: root.microphone-message;
+                        color: #f2b96b;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    CheckBox {
+                        text: "Countdown von 3 Sekunden vor der Aufnahme";
+                        checked <=> root.countdown-enabled;
+                        enabled: root.idle && !root.settings-busy;
+                        toggled => { root.countdown-toggled(self.checked); }
+                    }
+                }
+                Panel {
+                    heading: "SPEICHERORT";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.output-directory == "" ? "Noch nicht ermittelt" : root.output-directory;
+                            color: #e1e7f0;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Button {
+                            text: "Ordner wählen …";
+                            enabled: root.idle && !root.settings-busy;
+                            clicked => { root.choose-directory(); }
+                        }
+                    }
                     Text {
-                        text: root.output-directory == "" ? "Noch nicht ermittelt" : root.output-directory;
-                        color: #e1e7f0;
-                        vertical-alignment: center;
-                        overflow: elide;
+                        text: (root.output-origin == "" ? "" : root.output-origin + " ") + "Aufnahmen werden vorerst als WAV gespeichert (Übergangsformat).";
+                        color: #8491a5;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
-                }
-                Text {
-                    text: (root.output-origin == "" ? "" : root.output-origin + " ") + "Der Ort kommt aus den Einstellungen oder dem Standardordner; eine native Ordnerauswahl gibt es noch nicht.";
-                    color: #8491a5;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                }
-                if root.settings-message != "": Text {
-                    text: root.settings-message;
-                    color: #f2b96b;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Button {
-                        text: "Temporäre Dateien prüfen";
-                        width: 190px;
-                        enabled: root.recovery-enabled;
-                        clicked => { root.scan-recovery(); }
+                    if root.settings-message != "": Text {
+                        text: root.settings-message;
+                        color: #f2b96b;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
-                    Text { text: root.recovery-message; color: #9aa8bb; vertical-alignment: center; overflow: elide; }
-                }
-                Text {
-                    text: "Mikrofon-Auswahl und Audioaufnahme sind noch nicht integriert.";
-                    color: #9aa8bb;
-                    font-size: 11px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: "Temporäre Dateien prüfen";
+                            enabled: root.idle && root.recovery-enabled;
+                            clicked => { root.scan-recovery(); }
+                        }
+                        Text { horizontal-stretch: 1; text: root.recovery-message; color: #9aa8bb; vertical-alignment: center; overflow: elide; }
+                    }
                 }
             }
         }
         VerticalLayout {
-            alignment: end;
-            Button { text: "Aufnahme vorbereiten"; enabled: false; primary: true; }
-            Text { text: root.status-message; color: #9aa8bb; font-size: 11px; }
+            spacing: 8px;
+            Text {
+                text: root.headline;
+                color: root.phase == "recording" ? #ff8a8a : #f5f7fb;
+                font-size: 20px;
+                font-weight: 600;
+                accessible-role: text;
+                accessible-label: root.headline;
+            }
+            if root.result-message != "": Text {
+                text: root.result-message;
+                color: root.result-tone == "success" ? #7fd6a0 : root.result-tone == "warning" ? #f2b96b : root.result-tone == "error" ? #ff8a8a : #b9c6d8;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                if root.phase == "idle" || root.phase == "busy": Button {
+                    text: "Aufnahme starten";
+                    primary: true;
+                    enabled: root.idle && !root.settings-busy && !root.microphones-busy && root.microphones.length > 0 && root.microphone-index >= 0 && root.output-directory != "";
+                    clicked => { root.start-recording(); }
+                }
+                if root.phase == "countdown": Button {
+                    text: "Abbrechen";
+                    clicked => { root.stop-recording(); }
+                }
+                if root.capturing && !root.confirm-discard: Button {
+                    text: "Stoppen und speichern";
+                    primary: true;
+                    enabled: !root.closing;
+                    clicked => { root.stop-recording(); }
+                }
+                if root.capturing && !root.confirm-discard: Button {
+                    text: root.phase == "paused" ? "Fortsetzen" : "Pausieren";
+                    enabled: !root.closing;
+                    clicked => {
+                        if (root.phase == "paused") { root.resume-recording(); } else { root.pause-recording(); }
+                    }
+                }
+                if root.capturing && !root.confirm-discard: Button {
+                    text: "Verwerfen …";
+                    enabled: !root.closing;
+                    clicked => { root.confirm-discard = true; }
+                }
+                if root.capturing && root.confirm-discard: Text {
+                    text: "Aufnahme endgültig löschen? Das lässt sich nicht rückgängig machen.";
+                    color: #f2b96b;
+                    vertical-alignment: center;
+                }
+                if root.capturing && root.confirm-discard: Button {
+                    text: "Endgültig löschen";
+                    enabled: !root.closing;
+                    clicked => { root.confirm-discard = false; root.discard-recording(); }
+                }
+                if root.capturing && root.confirm-discard: Button {
+                    text: "Behalten";
+                    primary: true;
+                    clicked => { root.confirm-discard = false; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Text { text: root.status-message; color: #9aa8bb; font-size: 11px; wrap: word-wrap; }
         }
     }
 }

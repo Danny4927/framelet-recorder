@@ -172,7 +172,13 @@ def check_serialization_confined() -> None:
 
 DESKTOP_SOURCES = ROOT / "apps/desktop/src"
 DESKTOP_COMPOSITION_ROOT = DESKTOP_SOURCES / "main.rs"
-CONCRETE_ADAPTER_REFERENCES = ("framelet_settings", "framelet_storage")
+CONCRETE_ADAPTER_REFERENCES = (
+    "framelet_capture_audio",
+    "framelet_folder_dialog",
+    "framelet_media_wav",
+    "framelet_settings",
+    "framelet_storage",
+)
 
 
 def check_desktop_modules() -> None:

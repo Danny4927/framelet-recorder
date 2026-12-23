@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use framelet_core::ChooseDirectoryError;
 use framelet_core::ports::PortError;
 use framelet_core::settings::{
     OutputDirectoryViolation, OutputLocation, SettingsError, SettingsIoFailure,
@@ -32,22 +33,7 @@ pub struct StartupView {
 
 impl From<&StartupReport> for StartupView {
     fn from(report: &StartupReport) -> Self {
-        let location = &report.snapshot.output_location;
-        let (output_directory, output_origin) = match location {
-            OutputLocation::Chosen(directory) => (
-                directory.as_str().to_owned(),
-                "Aus den gespeicherten Einstellungen.".to_owned(),
-            ),
-            OutputLocation::PlatformDefault(directory) => (
-                directory.as_str().to_owned(),
-                "Standardordner (keiner in den Einstellungen gespeichert).".to_owned(),
-            ),
-            OutputLocation::Unavailable => (
-                String::new(),
-                "Kein Speicherort verfügbar: weder gespeichert noch als Standardordner ermittelbar."
-                    .to_owned(),
-            ),
-        };
+        let (output_directory, output_origin) = location_texts(&report.snapshot.output_location);
         let settings_message = report
             .snapshot
             .problem
@@ -68,6 +54,24 @@ impl From<&StartupReport> for StartupView {
             status_message,
         }
     }
+}
+
+/// Displayed directory (empty when none is available) and where it comes from.
+pub fn location_texts(location: &OutputLocation) -> (String, String) {
+    let origin = match location {
+        OutputLocation::Chosen(_) => "Aus den gespeicherten Einstellungen.",
+        OutputLocation::PlatformDefault(_) => {
+            "Standardordner (keiner in den Einstellungen gespeichert)."
+        }
+        OutputLocation::Unavailable => {
+            "Kein Speicherort verfügbar: weder gespeichert noch als Standardordner ermittelbar. \
+             Wähle einen Ordner."
+        }
+    };
+    let directory = location
+        .directory()
+        .map_or_else(String::new, |directory| directory.as_str().to_owned());
+    (directory, origin.to_owned())
 }
 
 /// Recovery button state and texts after a scan attempt.
@@ -132,7 +136,34 @@ fn port_error_message(error: &PortError) -> String {
         PortError::StorageExhausted => "Speicher voll.".to_owned(),
         PortError::Unsupported(_) => "Vorgang wird nicht unterstützt.".to_owned(),
         PortError::InvalidInput(_) => "Ungültiger Speicherort.".to_owned(),
-        PortError::Failed(_) => "Der Speicherort konnte nicht gelesen werden.".to_owned(),
+        PortError::StorageFailed(_)
+        | PortError::Failed(_)
+        | PortError::CaptureFailed(_)
+        | PortError::EncoderFailed(_)
+        | PortError::PipelineOverrun { .. } => {
+            "Der Speicherort konnte nicht gelesen werden.".to_owned()
+        }
+    }
+}
+
+/// Message after choosing a folder failed or was cancelled.
+pub fn choose_directory_message(
+    error: &ChooseDirectoryError,
+    settings_file: Option<&Path>,
+) -> String {
+    match error {
+        // The platform dialog reports "cancelled" and "could not be shown"
+        // alike, so the text covers both.
+        ChooseDirectoryError::Picker(PortError::SelectionCancelled) => {
+            "Kein Ordner gewählt; der Speicherort bleibt unverändert. Falls kein Dialog \
+             erschienen ist, fehlt der Desktop-Umgebung ein Dateidialog (XDG-Portal)."
+                .to_owned()
+        }
+        ChooseDirectoryError::Picker(_) => {
+            "Dieser Ordner kann nicht verwendet werden; der Speicherort bleibt unverändert."
+                .to_owned()
+        }
+        ChooseDirectoryError::Settings(error) => settings_error_message(error, settings_file),
     }
 }
 
@@ -367,6 +398,19 @@ mod tests {
         for status in statuses {
             assert!(!status.contains(secret), "{status}");
             assert!(!status.contains("adapter"), "{status}");
+        }
+    }
+
+    #[test]
+    fn every_directory_choice_failure_says_nothing_changed() {
+        for error in [
+            ChooseDirectoryError::Picker(PortError::SelectionCancelled),
+            ChooseDirectoryError::Picker(PortError::InvalidInput("detail".into())),
+            ChooseDirectoryError::Settings(SettingsError::WriteFailed(SettingsIoFailure::ReadOnly)),
+        ] {
+            let message = choose_directory_message(&error, None);
+            assert!(message.contains("unverändert"), "{message}");
+            assert!(!message.contains("detail"), "{message}");
         }
     }
 

@@ -17,7 +17,7 @@ mod validation;
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use framelet_capture_api::{AudioBlock, PixelFormat, VideoFrame, VideoFrameMetadata};
+use framelet_capture_api::{AudioBlock, AudioSamples, PixelFormat, VideoFrame, VideoFrameMetadata};
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
@@ -266,7 +266,7 @@ fn push_test_media(pipeline: &gst::Pipeline) -> Result<()> {
                 )
                 .map_err(|error| anyhow::anyhow!("creating owned test audio block: {error:?}"))?;
 
-                let mut audio_buffer = gst::Buffer::from_mut_slice(f32le_bytes(&block.samples));
+                let mut audio_buffer = gst::Buffer::from_mut_slice(f32le_bytes(&block.samples)?);
                 {
                     let audio_ref = audio_buffer.get_mut().context("audio buffer is shared")?;
                     audio_ref.set_pts(gst::ClockTime::from_nseconds(timestamp.as_nanos() as u64));
@@ -326,12 +326,15 @@ fn synthetic_frame(length: usize, sequence: u32) -> Vec<u8> {
     data
 }
 
-fn f32le_bytes(samples: &[f32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(std::mem::size_of_val(samples));
+fn f32le_bytes(samples: &AudioSamples) -> Result<Vec<u8>> {
+    let AudioSamples::F32(samples) = samples else {
+        anyhow::bail!("the PoC pipeline accepts F32 samples only");
+    };
+    let mut bytes = Vec::with_capacity(std::mem::size_of_val(samples.as_slice()));
     for sample in samples {
         bytes.extend_from_slice(&sample.to_le_bytes());
     }
-    bytes
+    Ok(bytes)
 }
 
 fn finish_pipeline(pipeline: &gst::Pipeline) -> Result<()> {

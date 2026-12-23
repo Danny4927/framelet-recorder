@@ -23,6 +23,7 @@
 
 mod file_ops;
 mod schema;
+mod videos;
 
 use std::ffi::OsString;
 use std::fmt;
@@ -37,6 +38,7 @@ use framelet_core::ports::{
 use framelet_core::settings::SettingsIoFailure;
 
 use crate::file_ops::{FileOperations, StdFileOperations};
+pub use crate::videos::default_output_directory;
 
 /// File name of the settings file inside the settings directory.
 pub const SETTINGS_FILE_NAME: &str = "settings.toml";

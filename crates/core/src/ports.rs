@@ -12,7 +12,7 @@ use std::time::Duration;
 use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind};
 
 use crate::data_plane::{AudioSink, DataPlaneError, MediaSinks, VideoSink};
-use crate::{RecordingArtifact, RecordingConfiguration, RecordingId};
+use crate::{AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId};
 
 pub use crate::settings::{LoadedSettings, RecordingSettings, SettingsError, SettingsOrigin};
 
@@ -84,8 +84,19 @@ pub enum PortError {
     Unsupported(String),
     /// Input supplied by the application is invalid.
     InvalidInput(String),
+    /// The device was opened but capturing from it failed.
+    CaptureFailed(String),
+    /// Encoding or writing the media container failed.
+    EncoderFailed(String),
+    /// A filesystem operation of the recording storage failed.
+    StorageFailed(String),
     /// Storage is full or cannot accept more data.
     StorageExhausted,
+    /// A bounded pipeline was overrun and media is missing without a marked gap.
+    PipelineOverrun {
+        /// Missing sample frames, when known (zero otherwise).
+        lost_frames: u64,
+    },
     /// Adapter-specific operation failed.
     Failed(String),
 }
@@ -98,13 +109,65 @@ impl std::fmt::Display for PortError {
             Self::SourceUnavailable => write!(formatter, "source unavailable"),
             Self::Unsupported(message) => write!(formatter, "unsupported operation: {message}"),
             Self::InvalidInput(message) => write!(formatter, "invalid input: {message}"),
+            Self::CaptureFailed(message) => write!(formatter, "capture failed: {message}"),
+            Self::EncoderFailed(message) => write!(formatter, "encoder failed: {message}"),
+            Self::StorageFailed(message) => write!(formatter, "storage failed: {message}"),
             Self::StorageExhausted => write!(formatter, "storage exhausted"),
+            Self::PipelineOverrun { lost_frames } => {
+                write!(formatter, "pipeline overrun: {lost_frames} frame(s) lost")
+            }
             Self::Failed(message) => write!(formatter, "adapter operation failed: {message}"),
         }
     }
 }
 
 impl std::error::Error for PortError {}
+
+/// The typed error categories SPECIFICATION.md §5.3 requires, plus
+/// [`ErrorCategory::Internal`] for contract violations that no user action
+/// can cause. Inbound adapters use it to choose an actionable message.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ErrorCategory {
+    /// `PermissionDenied`: an OS permission is missing.
+    PermissionDenied,
+    /// `SourceSelectionCancelled`: the user dismissed a picker.
+    SourceSelectionCancelled,
+    /// `DeviceUnavailable`: a device or source is missing or disappeared.
+    DeviceUnavailable,
+    /// `CaptureFailed`: capturing from an available device failed.
+    CaptureFailed,
+    /// `EncoderFailed`: encoding or container writing failed.
+    EncoderFailed,
+    /// `StorageFailed`: a storage operation failed.
+    StorageFailed,
+    /// `InsufficientDiskSpace`: the disk or quota is full.
+    InsufficientDiskSpace,
+    /// `UnsupportedFormat`: no supported format or operation.
+    UnsupportedFormat,
+    /// `PipelineOverrun`: media was lost to overload.
+    PipelineOverrun,
+    /// Contract violation or unclassified adapter failure.
+    Internal,
+}
+
+impl PortError {
+    /// Returns the specification category of this error.
+    #[must_use]
+    pub const fn category(&self) -> ErrorCategory {
+        match self {
+            Self::PermissionDenied => ErrorCategory::PermissionDenied,
+            Self::SelectionCancelled => ErrorCategory::SourceSelectionCancelled,
+            Self::SourceUnavailable => ErrorCategory::DeviceUnavailable,
+            Self::CaptureFailed(_) => ErrorCategory::CaptureFailed,
+            Self::EncoderFailed(_) => ErrorCategory::EncoderFailed,
+            Self::StorageFailed(_) => ErrorCategory::StorageFailed,
+            Self::StorageExhausted => ErrorCategory::InsufficientDiskSpace,
+            Self::Unsupported(_) => ErrorCategory::UnsupportedFormat,
+            Self::PipelineOverrun { .. } => ErrorCategory::PipelineOverrun,
+            Self::InvalidInput(_) | Self::Failed(_) => ErrorCategory::Internal,
+        }
+    }
+}
 
 impl From<DataPlaneError> for PortError {
     fn from(error: DataPlaneError) -> Self {
@@ -272,6 +335,11 @@ pub struct PreparedMedia {
 /// pipeline created with [`crate::data_plane::media_inputs`]. Before `start`,
 /// the pipeline does not consume from its streams, so sinks fill up to their
 /// capacity and then apply the overload policy.
+///
+/// A pipeline that fails while recording (for example because the disk is
+/// full) stops consuming and releases its streams. The application observes
+/// the closed consumer and stops the recording; `drain` must then return the
+/// typed error, so the recording is never published.
 pub trait MediaPipelinePort: Send {
     /// Creates an output pipeline writing to `target` and returns the sinks
     /// for exactly the sources `configuration` requires.
@@ -329,6 +397,12 @@ pub trait RecordingStoragePort: Send {
 }
 
 /// Monotonic time source used for ordering and elapsed-time measurement.
+///
+/// The composition root injects *one* instance into every capture and media
+/// adapter of a recording: capture adapters translate device time into it,
+/// and the media pipeline takes T0 and the pause instants from it, so payload
+/// timestamps and timeline instants are comparable (ADR-0026).
+/// `now` must not block or allocate; it may be read in a device callback.
 pub trait MonotonicClock: Send + Sync {
     /// Returns time relative to an arbitrary monotonic origin.
     fn now(&self) -> Duration;
@@ -354,6 +428,20 @@ pub trait RecordingSettingsPort: Send + Sync {
     fn load(&self) -> LoadedSettings;
     /// Stores already validated settings atomically.
     fn save(&self, settings: &RecordingSettings) -> Result<(), SettingsError>;
+}
+
+/// Lets the user choose the recording output directory with an OS dialog
+/// (REQ-STOR-04). Blocks until the user answers, so it runs on a worker.
+pub trait OutputDirectoryPicker: Send + Sync {
+    /// Opens the dialog, starting at `current` if given.
+    ///
+    /// Returns [`PortError::SelectionCancelled`] when the user dismisses it and
+    /// [`PortError::InvalidInput`] when the chosen directory violates the
+    /// [`OutputDirectory`](crate::settings::OutputDirectory) invariant.
+    fn pick(
+        &self,
+        current: Option<&crate::settings::OutputDirectory>,
+    ) -> Result<crate::settings::OutputDirectory, PortError>;
 }
 
 /// Repository port for durable session metadata, not media payloads.
@@ -404,7 +492,15 @@ pub enum RecordingEvent {
         /// Human-readable, adapter-neutral failure summary.
         reason: String,
     },
-    /// Preparation was cancelled.
+    /// Audio was lost during capture. Published once producers have stopped,
+    /// before the outcome; a completed recording is then degraded.
+    AudioLost {
+        /// Identity of the affected session.
+        recording_id: RecordingId,
+        /// Total loss of the session.
+        loss: AudioLoss,
+    },
+    /// The recording was cancelled or discarded.
     Cancelled {
         /// Identity of the session that was cancelled.
         recording_id: RecordingId,
@@ -487,6 +583,58 @@ mod tests {
             StorageSessionId::new("storage-1").unwrap().as_str(),
             "storage-1"
         );
+    }
+
+    /// One representative per variant. The match in `next` is exhaustive, so
+    /// a new variant does not compile until it is added to this chain.
+    fn every_port_error() -> Vec<PortError> {
+        fn next(error: &PortError) -> Option<PortError> {
+            Some(match error {
+                PortError::PermissionDenied => PortError::SelectionCancelled,
+                PortError::SelectionCancelled => PortError::SourceUnavailable,
+                PortError::SourceUnavailable => PortError::CaptureFailed("x".into()),
+                PortError::CaptureFailed(_) => PortError::EncoderFailed("x".into()),
+                PortError::EncoderFailed(_) => PortError::StorageFailed("x".into()),
+                PortError::StorageFailed(_) => PortError::StorageExhausted,
+                PortError::StorageExhausted => PortError::Unsupported("x".into()),
+                PortError::Unsupported(_) => PortError::PipelineOverrun { lost_frames: 1 },
+                PortError::PipelineOverrun { .. } => PortError::InvalidInput("x".into()),
+                PortError::InvalidInput(_) => PortError::Failed("x".into()),
+                PortError::Failed(_) => return None,
+            })
+        }
+        std::iter::successors(Some(PortError::PermissionDenied), next).collect()
+    }
+
+    #[test]
+    fn every_specified_error_category_has_a_port_error() {
+        use ErrorCategory as C;
+        let categories: Vec<ErrorCategory> =
+            every_port_error().iter().map(PortError::category).collect();
+        assert_eq!(
+            categories,
+            [
+                C::PermissionDenied,
+                C::SourceSelectionCancelled,
+                C::DeviceUnavailable,
+                C::CaptureFailed,
+                C::EncoderFailed,
+                C::StorageFailed,
+                C::InsufficientDiskSpace,
+                C::UnsupportedFormat,
+                C::PipelineOverrun,
+                C::Internal,
+                C::Internal,
+            ]
+        );
+    }
+
+    #[test]
+    fn port_errors_have_distinct_messages() {
+        let messages: std::collections::HashSet<String> =
+            every_port_error().iter().map(ToString::to_string).collect();
+        assert_eq!(messages.len(), every_port_error().len());
+        assert!(messages.iter().all(|message| !message.is_empty()));
     }
 
     #[test]

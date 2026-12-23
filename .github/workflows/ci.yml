@@ -48,11 +48,11 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Verify visual regression baseline
+      - name: Verify visual regression baselines
         env:
           FRAMELET_RUN_VISUAL_TESTS: "1"
           SLINT_SNAPSHOT_MODE: verify
-        run: cargo test -p framelet-desktop --test visual_regression -- --exact main_window_default_state_matches_reference
+        run: cargo test -p framelet-desktop --test visual_regression
       - name: Upload visual regression artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

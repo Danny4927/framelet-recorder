@@ -57,7 +57,7 @@ pub enum RecordingState {
     Completed,
     /// The session ended without a successful finalized artifact.
     Failed,
-    /// The user cancelled before a recording artifact was completed.
+    /// The user cancelled or discarded the recording before it was completed.
     Cancelled,
 }
 
@@ -156,6 +156,18 @@ pub enum SourceLossOutcome {
     StopRecording,
 }
 
+/// Audio that was captured but could not be recorded (value object).
+///
+/// A completed session with an audio loss is a *degraded* recording: the
+/// output is valid, the lost passages are silent, and the user must be told.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AudioLoss {
+    /// Lost sample frames (samples per channel).
+    pub lost_frames: u64,
+    /// Separate passages in which audio was lost.
+    pub discontinuities: u64,
+}
+
 /// A finalized recording output descriptor owned by the application.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecordingArtifact {
@@ -185,6 +197,7 @@ pub struct RecordingSession {
     state: RecordingState,
     artifact: Option<RecordingArtifact>,
     lost_sources: Vec<SourceKind>,
+    audio_loss: Option<AudioLoss>,
 }
 
 impl RecordingSession {
@@ -197,6 +210,7 @@ impl RecordingSession {
             state: RecordingState::Idle,
             artifact: None,
             lost_sources: Vec::new(),
+            audio_loss: None,
         }
     }
     /// Returns the session identity.
@@ -225,6 +239,28 @@ impl RecordingSession {
     #[must_use]
     pub fn lost_sources(&self) -> &[SourceKind] {
         &self.lost_sources
+    }
+    /// Returns the audio lost during capture, if any.
+    #[must_use]
+    pub const fn audio_loss(&self) -> Option<AudioLoss> {
+        self.audio_loss
+    }
+    /// Returns whether the recording is incomplete although it was not stopped
+    /// by the loss: an optional source disappeared or audio was lost.
+    #[must_use]
+    pub const fn is_degraded(&self) -> bool {
+        self.audio_loss.is_some() || !self.lost_sources.is_empty()
+    }
+    /// Records the total audio loss once producers have stopped.
+    ///
+    /// Only a finalizing session that records a microphone can lose audio.
+    pub fn record_audio_loss(&mut self, loss: AudioLoss) -> Result<(), DomainError> {
+        self.require_state(RecordingState::Finalizing)?;
+        if !self.configuration.requires_source(SourceKind::Microphone) {
+            return Err(DomainError::UnexpectedSource(SourceKind::Microphone));
+        }
+        self.audio_loss = Some(loss);
+        Ok(())
     }
     /// Records that a capture source was lost and returns what that means.
     ///
@@ -297,11 +333,17 @@ impl RecordingSession {
         self.state = RecordingState::Failed;
         Ok(())
     }
-    /// Cancels preparation or a ready session; active recordings must be stopped.
+    /// Cancels a session before capture or discards an active recording.
+    ///
+    /// Finalizing and terminal sessions can no longer be cancelled.
     pub fn cancel(&mut self) -> Result<(), DomainError> {
         if !matches!(
             self.state,
-            RecordingState::Idle | RecordingState::Preparing | RecordingState::Ready
+            RecordingState::Idle
+                | RecordingState::Preparing
+                | RecordingState::Ready
+                | RecordingState::Recording
+                | RecordingState::Paused
         ) {
             return Err(DomainError::InvalidTransition {
                 from: self.state,
@@ -367,9 +409,11 @@ pub const fn is_allowed_transition(from: RecordingState, to: RecordingState) -> 
             | (Recording, Paused)
             | (Recording, Finalizing)
             | (Recording, Failed)
+            | (Recording, Cancelled)
             | (Paused, Recording)
             | (Paused, Finalizing)
             | (Paused, Failed)
+            | (Paused, Cancelled)
             | (Finalizing, Completed)
             | (Finalizing, Failed)
             | (Completed, Idle)
@@ -504,9 +548,11 @@ mod tests {
             (Recording, Paused),
             (Recording, Finalizing),
             (Recording, Failed),
+            (Recording, Cancelled),
             (Paused, Recording),
             (Paused, Finalizing),
             (Paused, Failed),
+            (Paused, Cancelled),
             (Finalizing, Completed),
             (Finalizing, Failed),
             (Completed, Idle),
@@ -680,5 +726,31 @@ mod tests {
             DomainError::MissingSource(SourceKind::Camera).to_string(),
             "recording configuration requires a Camera source"
         );
+    }
+
+    #[test]
+    fn audio_loss_is_recorded_only_while_finalizing_a_microphone_recording() {
+        let loss = AudioLoss {
+            lost_frames: 1,
+            discontinuities: 1,
+        };
+        let finalizing = |mode| {
+            let mut session = RecordingSession::new(RecordingId::new(1), config(mode, false));
+            session.begin_preparation().unwrap();
+            session.mark_ready().unwrap();
+            session.start().unwrap();
+            assert!(session.record_audio_loss(loss).is_err());
+            session.begin_finalization().unwrap();
+            session
+        };
+        let mut microphone = finalizing(RecordingMode::Microphone);
+        assert_eq!(microphone.record_audio_loss(loss), Ok(()));
+        assert_eq!(microphone.audio_loss(), Some(loss));
+        let mut screen = finalizing(RecordingMode::Screen);
+        assert_eq!(
+            screen.record_audio_loss(loss),
+            Err(DomainError::UnexpectedSource(SourceKind::Microphone))
+        );
+        assert!(!screen.is_degraded());
     }
 }

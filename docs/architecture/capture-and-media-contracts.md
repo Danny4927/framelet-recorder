@@ -66,7 +66,16 @@ The CPAL PoC's preallocated SPSC ring remains the callback-facing boundary. A co
 - Dropping a sink ends the stream as `Stopped`; `report_source_lost` consumes the sink and ends it as `SourceLost`. Capture `stop` releases the sink before returning and is idempotent; a failed `start` releases it too.
 - The core observes each started source through a `StreamMonitor`; `process_source_losses` and `stop` turn a `SourceLost` end into `RecordingEvent::SourceLost` and the mode-dependent outcome (`RecordingConfiguration::source_loss_outcome`).
 
+### 4.3 Sample format and loss reported by the adapter (ADR-0026)
+
+- `AudioBlock` owns `AudioSamples`, an enum over the supported formats, so the format is explicit and cannot contradict the buffer. The device position is optional; the timestamp is mandatory.
+- `AudioSink::report_lost_frames` marks loss that happened before the queue: a full callback ring, a device overrun, or a stall. Consumers see it like a queue overrun, on the next block or in the final statistics.
+- Consumers replace marked loss by silence of the same length and never shorten the recording. Audio missing without a mark is an error.
+- At stop the core publishes `AudioLost` before `Completed` when audio is missing; the recording is then degraded.
+
 ## 5. Time model
+
+- All adapters of one process use the same `MonotonicClock` instance, created by the composition root. An audio block's timestamp is the capture time of its first frame on that clock.
 
 - Each source reports monotonic timestamps and a source clock identity.
 - At prepare/start, core chooses a recording timeline origin.
@@ -99,7 +108,7 @@ On drain it accounts for both marked gaps (`AudioPacket::gap_before`) and the tr
 
 Do not freeze queue sizes in the public API. Measure them under target resolutions and formats. PoC must record queue capacity/peak occupancy; video received/encoded/dropped and reason; audio frames received and gaps/overruns; end-to-end latency; process RSS/CPU; stop-to-finalized latency.
 
-Initial policy, now implemented by the core data plane (§4.2): bounded video queue with drop-oldest/stale-frame policy; bounded audio queue that rejects the newest block with an explicit gap marker, behind the callback's bounded ring; control and source-loss signalling separate from payloads. The fail/degraded outcome for audio overrun is surfaced in Phase C. Any policy change requires an ADR or update to this contract.
+Initial policy, now implemented by the core data plane (§4.2): bounded video queue with drop-oldest/stale-frame policy; bounded audio queue that rejects the newest block with an explicit gap marker, behind the callback's bounded ring; control and source-loss signalling separate from payloads. Audio overrun completes the recording as degraded (ADR-0026). Any policy change requires an ADR or update to this contract.
 
 ## 9. Cancellation and resource ownership
 

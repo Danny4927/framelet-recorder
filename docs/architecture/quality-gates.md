@@ -80,11 +80,16 @@ advisories against `serde_json` 1.0.154 and yanked `serde`/`serde_core`/`serde_d
 They remain unaudited baseline. Importing the `isrg` audit set, trusting the publisher `dtolnay`, or
 certifying the deltas is left to the maintainer (issue #74).
 
+On 23 December 2026 the maintainer approved 34 exemptions for the microphone and folder adapters
+and a licence exception for `target-lexicon`
+([ADR-0028](adr/ADR-0028-cpal-microphone-adapter.md)). They remain unaudited baseline.
+
 ## Architecture enforcement scope
 
 The architecture guard verifies:
 - each first-party Rust crate source root denies unsafe Rust; all roots except the Slint macro entry points use `forbid`;
 - the core crate has only the approved direct dependency on `framelet-capture-api`;
+- desktop modules other than `main.rs` do not name adapter crates;
 - core source does not reference known UI, capture, media-runtime or OS adapter APIs.
 
 These checks complement Rust's compiler-enforced module/visibility rules and the

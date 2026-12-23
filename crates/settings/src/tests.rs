@@ -126,6 +126,7 @@ fn example() -> RecordingSettings {
     RecordingSettings {
         output_directory: Some(OutputDirectory::new(DIRECTORY).unwrap()),
         microphone_enabled_by_default: true,
+        countdown_enabled: false,
     }
 }
 
@@ -146,7 +147,8 @@ fn rejected(error: SettingsError) -> LoadedSettings {
 #[test]
 fn decodes_a_complete_file() {
     let text = format!(
-        "schema_version = 1\nmicrophone_enabled_by_default = true\noutput_directory = {}\n",
+        "schema_version = 1\nmicrophone_enabled_by_default = true\n\
+         countdown_enabled = false\noutput_directory = {}\n",
         toml_string(DIRECTORY)
     );
     assert_eq!(schema::decode(&text), Ok(example()));
@@ -302,6 +304,7 @@ fn encoded_settings_round_trip_including_special_characters() {
     let settings = RecordingSettings {
         output_directory: Some(OutputDirectory::new(special).unwrap()),
         microphone_enabled_by_default: false,
+        countdown_enabled: false,
     };
     for value in [settings, example(), RecordingSettings::default()] {
         let text = schema::encode(&value).unwrap();
