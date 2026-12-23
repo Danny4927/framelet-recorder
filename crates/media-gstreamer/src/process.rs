@@ -212,7 +212,8 @@ mod tests {
     use crate::plugin_policy::SYSTEM_PATH;
 
     const CHILD: &str = "process::tests::child_process";
-    const TEMPORARY: &str = if cfg!(windows) { "TEMP" } else { "TMPDIR" };
+    /// Unix reads the first; Windows prefers `TMP` over `TEMP`.
+    const TEMPORARY: [&str; 3] = ["TMPDIR", "TMP", "TEMP"];
 
     struct Folder(PathBuf);
 
@@ -260,7 +261,7 @@ mod tests {
         let Output { status, stdout, .. } = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", CHILD, "--nocapture"])
             .env("FRAMELET_TEST_START", "1")
-            .env(TEMPORARY, &temporary.0)
+            .envs(TEMPORARY.map(|name| (name, &temporary.0)))
             .envs(variables.iter().copied())
             .output()
             .unwrap();
