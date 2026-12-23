@@ -58,6 +58,9 @@ jobs:
       - name: Plugin folders
         if: ${{ !cancelled() }}
         run: python poc/encoder-matrix/plugin_paths.py --use-real-profile
+      - name: Allowed plugins are sufficient
+        if: ${{ !cancelled() }}
+        run: python poc/encoder-matrix/allowlist.py
       - name: Packaging footprint
         run: python poc/encoder-matrix/footprint.py
       - name: Run the matrix
