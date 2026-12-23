@@ -3,7 +3,7 @@
 
 Drives `gst-launch-1.0` with synthetic pictures and tones only; no camera,
 screen, microphone, or network is used. Results go to a JSON file and a
-Markdown table on standard output. Standard library only, Python 3.9+.
+Markdown table on standard output. Standard library only, Python 3.10+.
 
     python run.py --output-dir <empty or new directory> [--seconds 10] [--quick]
 
@@ -164,13 +164,17 @@ def interrupted(pipeline: str, target: Path, after: float) -> dict:
 
 
 def without_plugin(filename: str, pipeline: str) -> dict:
-    """Runs a pipeline with one plugin file hidden (Linux only)."""
+    """Runs a pipeline with one plugin file hidden."""
     shown = subprocess.run([gst("gst-inspect-1.0"), "coreelements"], capture_output=True, text=True).stdout
     plugins = Path(re.search(r"Filename\s+(.+)", shown)[1].strip()).parent
-    with tempfile.TemporaryDirectory() as hidden:
-        for plugin in plugins.glob("*.so"):
-            if plugin.name != filename:
-                (Path(hidden) / plugin.name).symlink_to(plugin)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as hidden:
+        for plugin in [*plugins.glob("*.so"), *plugins.glob("*.dll")]:
+            if plugin.name != Path(filename).name:
+                # Symbolic links need extra rights on Windows.
+                if plugin.suffix == ".dll":
+                    shutil.copy(plugin, hidden)
+                else:
+                    (Path(hidden) / plugin.name).symlink_to(plugin)
         env = {**os.environ, "GST_PLUGIN_SYSTEM_PATH_1_0": hidden, "GST_REGISTRY": str(Path(hidden) / "registry.bin")}
         return run(pipeline, env)
 
@@ -180,6 +184,7 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seconds", type=int, default=10)
     parser.add_argument("--quick", action="store_true", help="skip 4K and the quality measurement")
+    parser.add_argument("--failures-only", action="store_true", help="only kill recordings and hide encoders")
     args = parser.parse_args()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
@@ -196,12 +201,12 @@ def main() -> int:
 
     report["baseline"] = {kind: run(f"{source(kind, frames, 1920, 1080, I420)} ! queue ! fakesink sync=false") for kind in SOURCES}
     references = {}
-    if not args.quick and shutil.which("ffmpeg") and inspect("avenc_ffv1"):
+    if not args.quick and not args.failures_only and shutil.which("ffmpeg") and inspect("avenc_ffv1"):
         for kind in SOURCES:
             references[kind] = out / f"reference-{kind}.mkv"
             run(f"{source(kind, frames, 1920, 1080, I420)} ! queue ! avenc_ffv1 ! matroskamux ! filesink {location(references[kind])}")
 
-    for name in have_video:
+    for name in [] if args.failures_only else have_video:
         entry = report["video"][name] = {}
         for kind in SOURCES:
             target = out / f"{name}-{kind}.mkv"
@@ -219,7 +224,7 @@ def main() -> int:
             result = run(record(target, name, None, "mkv", 4, size=(3840, 2160)))
             entry["4k"] = {**result, "realtime": round(4 / result["wall_s"], 2), "file": probe(target)}
 
-    for name in have_audio:
+    for name in [] if args.failures_only else have_audio:
         entry = report["audio"][name] = {}
         for rate in (16_000, 44_100, 48_000, 96_000):
             target = out / f"{name}-{rate}.mka"
@@ -234,7 +239,7 @@ def main() -> int:
     h264 = first("h264", VIDEO, have_video)
     combinations += [(h264, opus, "mp4"), (h264, opus, "mkv"), ("av1enc" if "av1enc" in have_video else None, opus, "mp4")]
     combinations += [(None, n, "mp4") for n in have_audio if AUDIO[n][0] in ("aac", "opus", "flac")] + [(None, opus, "webm")]
-    for video, audio, mux in combinations:
+    for video, audio, mux in [] if args.failures_only else combinations:
         if audio is None:
             continue
         name = f"{video or 'audio-only'}+{audio}.{mux}"
@@ -242,6 +247,10 @@ def main() -> int:
         report["files"][name] = {**run(record(target, video, audio, mux, 3)), "file": probe(target)}
 
     crash = [(h264, aac, "mp4"), (h264, aac, "mp4-fragmented"), (h264, opus, "mkv"), ("vp8enc" if "vp8enc" in have_video else None, opus, "webm"), (None, aac, "mp4"), (None, aac, "mp4-fragmented"), (None, opus, "webm")]
+    if "vp9enc" in have_video:
+        crash.append(("vp9enc", opus, "webm"))
+    if "mfh264enc" in have_video:
+        crash += [("mfh264enc", aac, "mp4"), ("mfh264enc", aac, "mp4-fragmented")]
     for video, audio, mux in crash:
         if audio is None:
             continue
@@ -250,10 +259,16 @@ def main() -> int:
         report["interrupted"][name] = interrupted(record(target, video, audio, mux, 60, size=(1280, 720), live=True), target, 8)
 
     report["failures"]["unknown element"] = run("videotestsrc num-buffers=1 ! framelet_no_such_encoder ! fakesink")
-    if h264 and platform.system() == "Linux":
+    hide = "mfh264enc" if "mfh264enc" in have_video else h264
+    if hide:
+        plugin = report["elements"][hide]["filename"]
         target = out / "hidden-plugin.mkv"
-        hidden = without_plugin(report["elements"][h264]["filename"], record(target, h264, None, "mkv", 1))
-        report["failures"][f"{h264} plugin file missing"] = {**hidden, "output_bytes": target.stat().st_size if target.exists() else None}
+        hidden = without_plugin(plugin, record(target, hide, None, "mkv", 1))
+        report["failures"][f"{hide} plugin file missing"] = {**hidden, "output_bytes": target.stat().st_size if target.exists() else None}
+        if "vp9enc" in have_video and opus:
+            target = out / "hidden-plugin-fallback.webm"
+            fallback = without_plugin(plugin, record(target, "vp9enc", opus, "webm", 1))
+            report["failures"][f"{hide} plugin file missing, WebM instead"] = {**fallback, "file": probe(target)}
     report["failures"]["output folder missing"] = run(record(out / "missing" / "x.mkv", None, opus, "mkv", 1)) if opus else None
 
     (out / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
