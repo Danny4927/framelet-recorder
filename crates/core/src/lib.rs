@@ -11,6 +11,7 @@
 //! them.
 
 pub mod application;
+pub mod countdown;
 pub mod data_plane;
 pub mod domain;
 pub mod ports;
@@ -23,4 +24,6 @@ pub mod contract;
 
 pub use application::*;
 pub use domain::*;
-pub use settings_application::{RecordingSettingsApplication, SettingsSnapshot};
+pub use settings_application::{
+    ChooseDirectoryError, RecordingSettingsApplication, SettingsSnapshot,
+};

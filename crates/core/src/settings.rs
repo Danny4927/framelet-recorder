@@ -102,15 +102,27 @@ impl OutputDirectory {
 ///
 /// [`Default`] is the safe default used when nothing is stored or the stored
 /// settings are unusable: no explicit output directory (the platform default
-/// Videos/Framelet directory applies, REQ-STOR-06) and the optional
-/// microphone off (privacy by default, Spec §1.3).
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// Videos/Framelet directory applies, REQ-STOR-06), the optional microphone
+/// off (privacy by default, Spec §1.3), and the countdown on (Spec §4.5).
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecordingSettings {
     /// Explicitly chosen output directory; `None` means the platform default.
     pub output_directory: Option<OutputDirectory>,
     /// Whether the optional microphone is enabled by default in modes that
     /// permit it. Microphone-only mode always records the microphone.
     pub microphone_enabled_by_default: bool,
+    /// Whether the three-second countdown runs before capture (REQ-UX-06).
+    pub countdown_enabled: bool,
+}
+
+impl Default for RecordingSettings {
+    fn default() -> Self {
+        Self {
+            output_directory: None,
+            microphone_enabled_by_default: false,
+            countdown_enabled: true,
+        }
+    }
 }
 
 impl RecordingSettings {

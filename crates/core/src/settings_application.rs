@@ -4,12 +4,13 @@
 //! ADR-0023).
 //!
 //! The use case coordinates; the "no stored directory means platform
-//! default" rule lives on [`RecordingSettings::output_location`]. Loading
-//! blocks on the port, so inbound adapters call it from a worker thread.
+//! default" rule lives on [`RecordingSettings::output_location`]. Every call
+//! blocks on a port, so inbound adapters call it from a worker thread.
 
+use std::fmt;
 use std::sync::Arc;
 
-use crate::ports::RecordingSettingsPort;
+use crate::ports::{OutputDirectoryPicker, PortError, RecordingSettingsPort};
 use crate::settings::{OutputDirectory, OutputLocation, RecordingSettings, SettingsError};
 
 /// The settings in effect after loading, with the resolved output location
@@ -25,7 +26,27 @@ pub struct SettingsSnapshot {
     pub problem: Option<SettingsError>,
 }
 
-/// Application service for loading recording settings.
+/// Why choosing an output directory changed nothing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChooseDirectoryError {
+    /// The dialog was cancelled or failed.
+    Picker(PortError),
+    /// The chosen directory could not be saved.
+    Settings(SettingsError),
+}
+
+impl fmt::Display for ChooseDirectoryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Picker(error) => write!(f, "no directory chosen: {error}"),
+            Self::Settings(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for ChooseDirectoryError {}
+
+/// Application service for loading and changing recording settings.
 #[derive(Clone)]
 pub struct RecordingSettingsApplication {
     settings: Arc<dyn RecordingSettingsPort>,
@@ -50,6 +71,45 @@ impl RecordingSettingsApplication {
             output_location,
             problem,
         }
+    }
+
+    /// Applies `change` to the currently stored settings and saves the result.
+    ///
+    /// On failure the previously stored settings stay in effect. When the
+    /// stored settings are unusable, the change is applied to the defaults and
+    /// replaces them: saving is always an explicit user action.
+    pub fn update(
+        &self,
+        platform_default: Option<OutputDirectory>,
+        change: impl FnOnce(&mut RecordingSettings),
+    ) -> Result<SettingsSnapshot, SettingsError> {
+        let mut settings = self.settings.load().settings;
+        change(&mut settings);
+        self.settings.save(&settings)?;
+        let output_location = settings.output_location(platform_default);
+        Ok(SettingsSnapshot {
+            settings,
+            output_location,
+            problem: None,
+        })
+    }
+
+    /// Lets the user pick an output directory and saves it (REQ-STOR-04).
+    ///
+    /// Cancelling the dialog keeps the previous directory and writes nothing.
+    pub fn choose_output_directory(
+        &self,
+        picker: &dyn OutputDirectoryPicker,
+        platform_default: Option<OutputDirectory>,
+    ) -> Result<SettingsSnapshot, ChooseDirectoryError> {
+        let current = self.load(platform_default.clone()).output_location;
+        let chosen = picker
+            .pick(current.directory())
+            .map_err(ChooseDirectoryError::Picker)?;
+        self.update(platform_default, |settings| {
+            settings.output_directory = Some(chosen);
+        })
+        .map_err(ChooseDirectoryError::Settings)
     }
 }
 
@@ -115,6 +175,7 @@ mod tests {
         let stored = RecordingSettings {
             output_directory: Some(directory(STORED)),
             microphone_enabled_by_default: true,
+            countdown_enabled: false,
         };
         fake.save(&stored).unwrap();
         let snapshot = application.load(Some(directory(DEFAULT)));
@@ -124,6 +185,78 @@ mod tests {
             snapshot.output_location,
             OutputLocation::Chosen(directory(STORED))
         );
+    }
+
+    struct ScriptedPicker(Result<OutputDirectory, PortError>);
+
+    impl OutputDirectoryPicker for ScriptedPicker {
+        fn pick(&self, current: Option<&OutputDirectory>) -> Result<OutputDirectory, PortError> {
+            assert_eq!(current, Some(&directory(DEFAULT)));
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn update_saves_the_change_and_keeps_other_settings() {
+        let (application, fake, _) = application();
+        fake.save(&RecordingSettings {
+            output_directory: Some(directory(STORED)),
+            microphone_enabled_by_default: true,
+            countdown_enabled: true,
+        })
+        .unwrap();
+        let snapshot = application
+            .update(None, |settings| settings.countdown_enabled = false)
+            .unwrap();
+        assert_eq!(
+            snapshot.settings,
+            RecordingSettings {
+                output_directory: Some(directory(STORED)),
+                microphone_enabled_by_default: true,
+                countdown_enabled: false,
+            }
+        );
+        assert_eq!(application.load(None), snapshot);
+    }
+
+    #[test]
+    fn failed_update_reports_the_error_and_keeps_previous_settings() {
+        let log = Log::default();
+        let faults = Faults::default();
+        let fake = FakeSettings::new(log, faults.clone());
+        let application = RecordingSettingsApplication::new(Arc::new(fake));
+        faults.add("settings.save");
+        let before = application.load(None);
+        assert!(matches!(
+            application.update(None, |settings| settings.countdown_enabled = false),
+            Err(SettingsError::WriteFailed(_))
+        ));
+        assert_eq!(application.load(None), before);
+    }
+
+    #[test]
+    fn chosen_directory_is_saved_and_resolved() {
+        let (application, _, _) = application();
+        let picker = ScriptedPicker(Ok(directory(STORED)));
+        let snapshot = application
+            .choose_output_directory(&picker, Some(directory(DEFAULT)))
+            .unwrap();
+        assert_eq!(
+            snapshot.output_location,
+            OutputLocation::Chosen(directory(STORED))
+        );
+        assert_eq!(application.load(Some(directory(DEFAULT))), snapshot);
+    }
+
+    #[test]
+    fn cancelled_dialog_keeps_the_previous_directory_and_writes_nothing() {
+        let (application, _, log) = application();
+        let picker = ScriptedPicker(Err(PortError::SelectionCancelled));
+        assert_eq!(
+            application.choose_output_directory(&picker, Some(directory(DEFAULT))),
+            Err(ChooseDirectoryError::Picker(PortError::SelectionCancelled))
+        );
+        assert_eq!(log.entries(), vec!["settings.load".to_owned()]);
     }
 
     #[test]

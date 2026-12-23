@@ -10,6 +10,8 @@
 //! behaviour without failing a call: `media.prepare.mismatch` makes the media
 //! fake return sinks for a different configuration, and `media.close.foreign`
 //! makes it return a [`ClosedOutput`] for a target it was not prepared with.
+//! `media.start.crash` makes it start and then release its streams, like a
+//! pipeline that fails while recording; combine it with `media.drain`.
 //! The settings fake fails `settings.save` with
 //! [`SettingsError::WriteFailed`] instead of a [`PortError`].
 
@@ -19,7 +21,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use framelet_capture_api::{
-    AudioBlock, PixelFormat, SourceDescriptor, SourceId, SourceKind, VideoFrame, VideoFrameMetadata,
+    AudioBlock, AudioSamples, PixelFormat, SourceDescriptor, SourceId, SourceKind, VideoFrame,
+    VideoFrameMetadata,
 };
 
 use super::capture::CaptureSubject;
@@ -33,7 +36,7 @@ use crate::domain::{RecordingArtifact, RecordingConfiguration, RecordingId, Reco
 use crate::ports::RecordingSettingsPort;
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
-    MicrophoneCapturePort, OutputTarget, PortError, PreparedMedia, RecordingEvent,
+    MicrophoneCapturePort, MonotonicClock, OutputTarget, PortError, PreparedMedia, RecordingEvent,
     RecordingEventPublisher, RecordingStoragePort, ScreenCapturePort, SelectedSource,
     StorageReservation, StorageSessionId,
 };
@@ -134,7 +137,7 @@ pub fn synthetic_block(sequence: u64) -> AudioBlock {
         channels: 1,
         timestamp: Duration::from_millis(sequence.saturating_mul(10)),
         first_sample_position: Some(sequence.saturating_mul(480)),
-        samples: vec![0.0; 480],
+        samples: AudioSamples::F32(vec![0.0; 480]),
     }
 }
 
@@ -416,7 +419,13 @@ impl MediaPipelinePort for FakeMedia {
 
     fn start(&mut self, session: &MediaSessionId) -> Result<(), PortError> {
         self.faults.check(&self.log, "media.start")?;
-        self.known(session)
+        self.known(session)?;
+        if self.faults.is_set("media.start.crash")
+            && let Some(media) = self.sessions.get_mut(session)
+        {
+            media.streams = MediaStreams::default();
+        }
+        Ok(())
     }
 
     fn pause(&mut self, session: &MediaSessionId) -> Result<(), PortError> {
@@ -839,6 +848,26 @@ where
     }
 }
 
+// ------------------------------------------------------------------ clock
+
+/// A [`MonotonicClock`] that only moves when a test advances it.
+#[derive(Clone, Debug, Default)]
+pub struct FakeClock(Arc<Mutex<Duration>>);
+
+impl FakeClock {
+    /// Moves the clock forward.
+    pub fn advance(&self, by: Duration) {
+        let mut now = lock(&self.0);
+        *now = now.saturating_add(by);
+    }
+}
+
+impl MonotonicClock for FakeClock {
+    fn now(&self) -> Duration {
+        *lock(&self.0)
+    }
+}
+
 // ----------------------------------------------------------------- events
 
 /// Event publisher that logs `event:<name>` and keeps every event.
@@ -876,6 +905,7 @@ impl RecordingEventPublisher for FakeEvents {
             RecordingEvent::Failed { .. } => "failed",
             RecordingEvent::Cancelled { .. } => "cancelled",
             RecordingEvent::SourceLost { .. } => "source_lost",
+            RecordingEvent::AudioLost { .. } => "audio_lost",
         };
         self.log.push(format!("event:{name}"));
         lock(&self.history).push(event);

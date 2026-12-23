@@ -25,10 +25,12 @@ pub mod storage;
 mod tests {
     //! The fakes pass every suite they are used in place of.
 
+    use super::fakes::{FakeCapture, Faults, Log};
     use super::fakes::{
         FakeCaptureSubject, FakeMediaSubject, FakeSettingsSubject, FakeStorageSubject,
     };
     use super::{capture, media, settings, storage};
+    use crate::data_plane::{audio_channel, video_channel};
 
     #[test]
     fn fake_storage_reservations_are_exclusive() {
@@ -108,6 +110,32 @@ mod tests {
     #[test]
     fn fake_microphone_capture_passes_capture_contract() {
         capture::run_all(FakeCaptureSubject::microphone);
+    }
+
+    #[test]
+    fn capture_payloads_are_owned_and_outlive_the_adapter() {
+        capture::payloads_are_owned_and_outlive_the_adapter(FakeCaptureSubject::screen);
+        capture::payloads_are_owned_and_outlive_the_adapter(FakeCaptureSubject::camera);
+        capture::payloads_are_owned_and_outlive_the_adapter(FakeCaptureSubject::microphone);
+    }
+
+    #[test]
+    fn capture_ports_are_narrow_and_expose_only_core_types() {
+        let (sink, _stream) = video_channel(1).unwrap();
+        capture::SCREEN_SURFACE.exercise(
+            &mut FakeCapture::screen(Log::default(), Faults::default()),
+            sink,
+        );
+        let (sink, _stream) = video_channel(1).unwrap();
+        capture::CAMERA_SURFACE.exercise(
+            &mut FakeCapture::camera(Log::default(), Faults::default()),
+            sink,
+        );
+        let (sink, _stream) = audio_channel(1).unwrap();
+        capture::MICROPHONE_SURFACE.exercise(
+            &mut FakeCapture::microphone(Log::default(), Faults::default()),
+            sink,
+        );
     }
 
     #[test]

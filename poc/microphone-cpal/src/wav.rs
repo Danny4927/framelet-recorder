@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Minimal local WAV writer for bounded PCM capture PoCs.
 
-use framelet_capture_api::AudioBlock;
+use framelet_capture_api::{AudioBlock, AudioSamples};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -105,7 +105,10 @@ impl WavWriter {
                 "sample rate or channel count changed",
             ));
         }
-        let bytes = u64::try_from(block.samples.len())
+        let AudioSamples::F32(samples) = &block.samples else {
+            return Err(WavWriterError::MismatchedBlock("only F32 is supported"));
+        };
+        let bytes = u64::try_from(samples.len())
             .ok()
             .and_then(|count| count.checked_mul(4))
             .ok_or(WavWriterError::FileTooLarge)?;
@@ -114,7 +117,7 @@ impl WavWriter {
             .checked_add(bytes)
             .filter(|size| *size <= MAX_DATA_BYTES)
             .ok_or(WavWriterError::FileTooLarge)?;
-        for sample in &block.samples {
+        for sample in samples {
             self.file.write_all(&sample.to_le_bytes())?;
         }
         self.data_bytes = new_size;

@@ -149,7 +149,8 @@ pub struct StreamStats {
     pub delivered: u64,
     /// Video: stale frames discarded. Audio: blocks rejected.
     pub dropped: u64,
-    /// Audio sample frames rejected (zero for video).
+    /// Audio sample frames rejected here or reported lost by the capture
+    /// adapter (zero for video).
     pub lost_audio_frames: u64,
     /// Audio gap episodes (consecutive rejections count once; zero for video).
     pub discontinuities: u64,
@@ -420,6 +421,24 @@ impl AudioSink {
         drop(state);
         self.shared.available.notify_one();
         AudioDelivery::Accepted
+    }
+
+    /// Reports audio the capture adapter lost *before* it could offer a block,
+    /// for example because its device ring overflowed (ADR-0026).
+    ///
+    /// The loss joins the pending gap: it is marked on the next accepted
+    /// block, or remains visible as trailing loss when the stream ends.
+    pub fn report_lost_frames(&mut self, frames: u64) {
+        let mut state = self.shared.lock();
+        if frames == 0 || state.consumer_closed {
+            return;
+        }
+        state.lost_audio_frames = state.lost_audio_frames.saturating_add(frames);
+        if state.pending_gap.is_none() {
+            state.discontinuities = state.discontinuities.saturating_add(1);
+        }
+        let gap = state.pending_gap.get_or_insert_with(AudioGap::default);
+        gap.lost_frames = gap.lost_frames.saturating_add(frames);
     }
 
     /// Ends the stream because the source disappeared. Consumes the sink, so

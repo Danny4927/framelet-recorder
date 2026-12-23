@@ -163,7 +163,75 @@ pub fn validate_frame_dimensions(width: u32, height: u32) -> Result<(), CaptureE
     Ok(())
 }
 
-/// Interleaved floating-point audio samples with one timestamp for the first frame.
+/// Sample encoding of an audio block.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SampleFormat {
+    /// 32-bit IEEE float, nominal range -1.0..=1.0.
+    F32,
+    /// 16-bit signed integer PCM.
+    I16,
+}
+
+impl SampleFormat {
+    /// Bytes one sample of one channel occupies.
+    #[must_use]
+    pub const fn bytes_per_sample(self) -> u16 {
+        match self {
+            Self::F32 => 4,
+            Self::I16 => 2,
+        }
+    }
+}
+
+/// Owned interleaved samples. The variant *is* the sample format, so a buffer
+/// can never disagree with the format its block declares.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AudioSamples {
+    /// 32-bit float samples.
+    F32(Vec<f32>),
+    /// 16-bit signed integer samples.
+    I16(Vec<i16>),
+}
+
+impl AudioSamples {
+    /// Returns the format of the samples.
+    #[must_use]
+    pub const fn format(&self) -> SampleFormat {
+        match self {
+            Self::F32(_) => SampleFormat::F32,
+            Self::I16(_) => SampleFormat::I16,
+        }
+    }
+
+    /// Number of individual samples over all channels.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        match self {
+            Self::F32(samples) => samples.len(),
+            Self::I16(samples) => samples.len(),
+        }
+    }
+
+    /// Returns whether there are no samples.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl From<Vec<f32>> for AudioSamples {
+    fn from(samples: Vec<f32>) -> Self {
+        Self::F32(samples)
+    }
+}
+
+impl From<Vec<i16>> for AudioSamples {
+    fn from(samples: Vec<i16>) -> Self {
+        Self::I16(samples)
+    }
+}
+
+/// Owned interleaved audio samples with one timestamp for the first frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioBlock {
     /// Sample rate in samples per second.
@@ -174,8 +242,8 @@ pub struct AudioBlock {
     pub timestamp: Duration,
     /// First-sample position when supplied by the backend.
     pub first_sample_position: Option<u64>,
-    /// Interleaved normalized floating-point samples.
-    pub samples: Vec<f32>,
+    /// Interleaved samples in an explicit format.
+    pub samples: AudioSamples,
 }
 
 impl AudioBlock {
@@ -185,14 +253,17 @@ impl AudioBlock {
         channels: u16,
         timestamp: Duration,
         first_sample_position: Option<u64>,
-        samples: Vec<f32>,
+        samples: impl Into<AudioSamples>,
     ) -> Result<Self, CaptureError> {
+        let samples = samples.into();
         if sample_rate == 0 || channels == 0 || !samples.len().is_multiple_of(usize::from(channels))
         {
             return Err(CaptureError::InvalidAudioLayout);
         }
 
-        if samples.iter().any(|sample| !sample.is_finite()) {
+        if let AudioSamples::F32(samples) = &samples
+            && samples.iter().any(|sample| !sample.is_finite())
+        {
             return Err(CaptureError::InvalidAudioSample);
         }
 
@@ -203,6 +274,12 @@ impl AudioBlock {
             first_sample_position,
             samples,
         })
+    }
+
+    /// Format of the samples.
+    #[must_use]
+    pub const fn sample_format(&self) -> SampleFormat {
+        self.samples.format()
     }
 
     /// Number of sample frames (samples per channel).
@@ -260,6 +337,7 @@ pub struct AudioBlockQueue {
     max_block_samples: usize,
     sample_rate: u32,
     channels: u16,
+    sample_format: SampleFormat,
     rejected_blocks: u64,
 }
 
@@ -270,6 +348,7 @@ impl AudioBlockQueue {
         max_block_samples: usize,
         sample_rate: u32,
         channels: u16,
+        sample_format: SampleFormat,
     ) -> Result<Self, CaptureError> {
         if capacity_blocks == 0 || max_block_samples == 0 || sample_rate == 0 || channels == 0 {
             return Err(CaptureError::InvalidAudioLayout);
@@ -280,6 +359,7 @@ impl AudioBlockQueue {
             max_block_samples,
             sample_rate,
             channels,
+            sample_format,
             rejected_blocks: 0,
         })
     }
@@ -289,7 +369,10 @@ impl AudioBlockQueue {
     /// A full queue rejects the newest block and retains all previously accepted
     /// blocks. Callers must surface this result as an explicit audio overrun.
     pub fn try_push(&mut self, block: AudioBlock) -> Result<(), CaptureError> {
-        if block.sample_rate != self.sample_rate || block.channels != self.channels {
+        if block.sample_rate != self.sample_rate
+            || block.channels != self.channels
+            || block.sample_format() != self.sample_format
+        {
             return Err(CaptureError::AudioFormatMismatch);
         }
         if block.samples.len() > self.max_block_samples {
@@ -719,6 +802,36 @@ mod tests {
     }
 
     #[test]
+    fn audio_block_carries_its_sample_format() {
+        let float = AudioBlock::new(48_000, 2, Duration::ZERO, None, vec![0.0_f32; 4])
+            .expect("valid float block");
+        let integer = AudioBlock::new(48_000, 2, Duration::ZERO, None, vec![i16::MIN, 0, 1, 2])
+            .expect("valid integer block");
+        assert_eq!(float.sample_format(), SampleFormat::F32);
+        assert_eq!(integer.sample_format(), SampleFormat::I16);
+        assert_eq!((float.frame_count(), integer.frame_count()), (2, 2));
+        assert_eq!(SampleFormat::F32.bytes_per_sample(), 4);
+        assert_eq!(SampleFormat::I16.bytes_per_sample(), 2);
+        assert!(!float.samples.is_empty());
+        assert!(AudioSamples::I16(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn audio_block_rejects_inconsistent_buffers_in_every_format() {
+        for samples in [
+            AudioSamples::F32(vec![0.0; 3]),
+            AudioSamples::I16(vec![0; 3]),
+        ] {
+            for (rate, channels) in [(48_000, 2), (0, 1), (48_000, 0)] {
+                assert_eq!(
+                    AudioBlock::new(rate, channels, Duration::ZERO, None, samples.clone()),
+                    Err(CaptureError::InvalidAudioLayout)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn audio_block_rejects_non_finite_samples() {
         assert_eq!(
             AudioBlock::new(48_000, 2, Duration::ZERO, None, vec![f32::NAN, 0.0]),
@@ -732,7 +845,8 @@ mod tests {
 
     #[test]
     fn audio_queue_preserves_fifo_and_rejects_newest_when_full() {
-        let mut queue = AudioBlockQueue::new(2, 8, 48_000, 2).expect("valid queue");
+        let mut queue =
+            AudioBlockQueue::new(2, 8, 48_000, 2, SampleFormat::F32).expect("valid queue");
         let first = AudioBlock::new(48_000, 2, Duration::ZERO, Some(0), vec![1.0, 1.0])
             .expect("first block");
         let second = AudioBlock::new(48_000, 2, Duration::from_millis(1), Some(1), vec![2.0, 2.0])
@@ -745,14 +859,21 @@ mod tests {
         assert_eq!(queue.try_push(third), Err(CaptureError::AudioTransportFull));
         assert_eq!(queue.len(), 2);
         assert_eq!(queue.rejected_blocks(), 1);
-        assert_eq!(queue.pop().map(|block| block.samples), Some(vec![1.0, 1.0]));
-        assert_eq!(queue.pop().map(|block| block.samples), Some(vec![2.0, 2.0]));
+        assert_eq!(
+            queue.pop().map(|block| block.samples),
+            Some(vec![1.0, 1.0].into())
+        );
+        assert_eq!(
+            queue.pop().map(|block| block.samples),
+            Some(vec![2.0, 2.0].into())
+        );
         assert!(queue.is_empty());
     }
 
     #[test]
     fn audio_queue_rejects_format_mismatch_and_oversized_blocks() {
-        let mut queue = AudioBlockQueue::new(1, 2, 48_000, 2).expect("valid queue");
+        let mut queue =
+            AudioBlockQueue::new(1, 2, 48_000, 2, SampleFormat::F32).expect("valid queue");
         let wrong_rate =
             AudioBlock::new(44_100, 2, Duration::ZERO, None, vec![0.0, 0.0]).expect("valid block");
         assert_eq!(
@@ -766,6 +887,13 @@ mod tests {
             queue.try_push(oversized),
             Err(CaptureError::AudioBlockTooLarge)
         );
+
+        let wrong_format =
+            AudioBlock::new(48_000, 2, Duration::ZERO, None, vec![0_i16, 0]).expect("valid block");
+        assert_eq!(
+            queue.try_push(wrong_format),
+            Err(CaptureError::AudioFormatMismatch)
+        );
         assert_eq!(queue.len(), 0);
         assert_eq!(queue.rejected_blocks(), 0);
     }
@@ -773,19 +901,19 @@ mod tests {
     #[test]
     fn audio_queue_rejects_invalid_configuration() {
         assert_eq!(
-            AudioBlockQueue::new(0, 8, 48_000, 2).err(),
+            AudioBlockQueue::new(0, 8, 48_000, 2, SampleFormat::F32).err(),
             Some(CaptureError::InvalidAudioLayout)
         );
         assert_eq!(
-            AudioBlockQueue::new(1, 0, 48_000, 2).err(),
+            AudioBlockQueue::new(1, 0, 48_000, 2, SampleFormat::F32).err(),
             Some(CaptureError::InvalidAudioLayout)
         );
         assert_eq!(
-            AudioBlockQueue::new(1, 8, 0, 2).err(),
+            AudioBlockQueue::new(1, 8, 0, 2, SampleFormat::F32).err(),
             Some(CaptureError::InvalidAudioLayout)
         );
         assert_eq!(
-            AudioBlockQueue::new(1, 8, 48_000, 0).err(),
+            AudioBlockQueue::new(1, 8, 48_000, 0, SampleFormat::F32).err(),
             Some(CaptureError::InvalidAudioLayout)
         );
     }

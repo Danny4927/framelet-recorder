@@ -15,6 +15,13 @@ pub trait MediaSubject {
     fn media(&mut self) -> &mut dyn MediaPipelinePort;
     /// Returns a fresh output target the pipeline may write to.
     fn target(&mut self) -> OutputTarget;
+    /// Returns whether the pipeline can record `configuration`. An adapter
+    /// that supports only some modes must reject the others in `prepare` with
+    /// [`PortError::Unsupported`]; the suites check exactly that. The media of
+    /// unsupported configurations is not exercised further.
+    fn supports(&self, _configuration: &RecordingConfiguration) -> bool {
+        true
+    }
 }
 
 const ALL_CONFIGURATIONS: [(RecordingMode, bool); 7] = [
@@ -72,6 +79,17 @@ pub fn prepares_sinks_for_exactly_the_required_sources<S: MediaSubject>(
     for (index, (mode, microphone)) in (1_u64..).zip(ALL_CONFIGURATIONS) {
         let mut subject = make();
         let configuration = configuration(mode, microphone);
+        if !subject.supports(&configuration) {
+            let target = subject.target();
+            let result = subject
+                .media()
+                .prepare(RecordingId::new(index), &configuration, &target);
+            assert!(
+                matches!(result, Err(PortError::Unsupported(_))),
+                "{mode:?} microphone={microphone}: {result:?}"
+            );
+            continue;
+        }
         let (mut prepared, _) = prepare(&mut subject, index, &configuration);
         assert!(
             prepared.sinks.matches(&configuration),
@@ -103,30 +121,54 @@ fn check_capacities(sinks: &mut MediaSinks) {
 /// prepare → start → pause → resume → (producers gone) → drain → close
 /// returns the closed output for exactly the prepared target and releases the
 /// session: later calls fail with `InvalidInput`, and sinks report `Closed`.
+/// Runs for every configuration the pipeline supports.
 pub fn lifecycle_closes_to_the_prepared_target<S: MediaSubject>(mut make: impl FnMut() -> S) {
-    let mut subject = make();
-    let configuration = configuration(RecordingMode::Screen, true);
-    let (mut prepared, target) = prepare(&mut subject, 10, &configuration);
+    let mut exercised = 0;
+    for (index, (mode, microphone)) in (100_u64..).zip(ALL_CONFIGURATIONS) {
+        let mut subject = make();
+        let configuration = configuration(mode, microphone);
+        if subject.supports(&configuration) {
+            check_lifecycle(&mut subject, index, &configuration);
+            exercised += 1;
+        }
+    }
+    assert!(exercised > 0, "a pipeline must support at least one mode");
+}
+
+fn check_lifecycle<S: MediaSubject>(
+    subject: &mut S,
+    id: u64,
+    configuration: &RecordingConfiguration,
+) {
+    let (mut prepared, target) = prepare(subject, id, configuration);
     let session = prepared.session.clone();
-    let mut video = prepared
-        .sinks
-        .take_video(SourceKind::Screen)
-        .unwrap_or_else(|| panic!("screen sink missing"));
-    let audio = prepared
-        .sinks
-        .take_audio()
-        .unwrap_or_else(|| panic!("microphone sink missing"));
-    let video_monitor = video.monitor();
+    let mut videos: Vec<_> = [SourceKind::Screen, SourceKind::Camera]
+        .into_iter()
+        .filter_map(|kind| prepared.sinks.take_video(kind))
+        .collect();
+    let mut audio = prepared.sinks.take_audio();
+    let monitors: Vec<_> = videos
+        .iter()
+        .map(crate::data_plane::VideoSink::monitor)
+        .chain(audio.iter().map(crate::data_plane::AudioSink::monitor))
+        .collect();
     let media = subject.media();
     assert_eq!(media.start(&session), Ok(()));
-    assert_eq!(video.try_send(synthetic_frame(0)), VideoDelivery::Accepted);
+    for video in &mut videos {
+        assert_eq!(video.try_send(synthetic_frame(0)), VideoDelivery::Accepted);
+    }
+    if let Some(audio) = &mut audio {
+        assert_eq!(audio.try_send(synthetic_block(0)), AudioDelivery::Accepted);
+    }
     assert_eq!(media.pause(&session), Ok(()));
     assert_eq!(media.resume(&session), Ok(()));
     // `drain` consumes until every stream has ended, so producers are
     // released first, as the application does by stopping every capture.
     drop(audio);
-    drop(video);
-    assert_eq!(video_monitor.stats().end, Some(StreamEnd::Stopped));
+    drop(videos);
+    for monitor in &monitors {
+        assert_eq!(monitor.stats().end, Some(StreamEnd::Stopped));
+    }
     assert_eq!(media.drain(&session), Ok(()));
     let closed = media
         .close(&session)
@@ -136,10 +178,14 @@ pub fn lifecycle_closes_to_the_prepared_target<S: MediaSubject>(mut make: impl F
         &target,
         "closed output must name the prepared target"
     );
-    assert!(
-        video_monitor.stats().consumer_closed,
-        "close must release the input streams"
-    );
+    for monitor in &monitors {
+        let stats = monitor.stats();
+        assert!(
+            stats.consumer_closed,
+            "close must release the input streams"
+        );
+        assert_eq!(stats.queued, 0, "drain must consume every accepted item");
+    }
     let again = media.close(&session);
     assert!(is_invalid_input(&again), "close after close: {again:?}");
     let start = media.start(&session);
@@ -204,6 +250,9 @@ pub fn rejects_unknown_session<S: MediaSubject>(mut make: impl FnMut() -> S) {
 pub fn video_overload_counts_drops<S: MediaSubject>(mut make: impl FnMut() -> S) {
     let mut subject = make();
     let configuration = configuration(RecordingMode::Screen, false);
+    if !subject.supports(&configuration) {
+        return;
+    }
     let (mut prepared, _) = prepare(&mut subject, 12, &configuration);
     let mut sink = prepared
         .sinks
@@ -329,6 +378,9 @@ pub fn audio_trailing_loss_is_reported_after_stream_end<S: MediaSubject>(
 pub fn queues_never_exceed_capacity<S: MediaSubject>(mut make: impl FnMut() -> S) {
     let mut subject = make();
     let configuration = configuration(RecordingMode::ScreenAndWebcam, true);
+    if !subject.supports(&configuration) {
+        return;
+    }
     let (mut prepared, _) = prepare(&mut subject, 14, &configuration);
     for kind in [SourceKind::Screen, SourceKind::Camera] {
         let mut sink = prepared

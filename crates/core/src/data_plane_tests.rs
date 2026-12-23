@@ -376,3 +376,39 @@ fn data_plane_errors_and_debug_output_are_descriptive() {
         assert!(text.contains("capacity: 1"), "{text}");
     }
 }
+
+#[test]
+fn loss_reported_by_the_adapter_is_marked_on_the_next_block() {
+    let (mut sink, mut stream) = audio_channel(4).unwrap();
+    sink.report_lost_frames(0);
+    assert_eq!(stream.stats().pending_gap, None);
+    sink.report_lost_frames(100);
+    sink.report_lost_frames(20);
+    let stats = stream.stats();
+    assert_eq!((stats.lost_audio_frames, stats.discontinuities), (120, 1));
+    assert_eq!(sink.try_send(block(10)), AudioDelivery::Accepted);
+    match stream.try_recv() {
+        Received::Item(packet) => assert_eq!(
+            packet.gap_before,
+            Some(AudioGap {
+                lost_blocks: 0,
+                lost_frames: 120
+            })
+        ),
+        other => panic!("unexpected {other:?}"),
+    }
+    sink.report_lost_frames(5);
+    drop(sink);
+    let stats = stream.stats();
+    assert_eq!((stats.lost_audio_frames, stats.discontinuities), (125, 2));
+    assert_eq!(stats.pending_gap.map(|gap| gap.lost_frames), Some(5));
+}
+
+#[test]
+fn loss_reported_after_the_consumer_closed_is_ignored() {
+    let (mut sink, stream) = audio_channel(1).unwrap();
+    let monitor = sink.monitor();
+    drop(stream);
+    sink.report_lost_frames(7);
+    assert_eq!(monitor.stats().lost_audio_frames, 0);
+}

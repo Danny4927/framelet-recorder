@@ -32,9 +32,15 @@ struct SettingsFileV1 {
     schema_version: u32,
     #[serde(default)]
     microphone_enabled_by_default: bool,
+    #[serde(default = "countdown_default")]
+    countdown_enabled: bool,
     /// Absent: the platform default output directory applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_directory: Option<String>,
+}
+
+fn countdown_default() -> bool {
+    RecordingSettings::default().countdown_enabled
 }
 
 /// Returns the 1-based line containing byte `offset` of `text`.
@@ -79,6 +85,7 @@ pub(crate) fn decode(text: &str) -> Result<RecordingSettings, SettingsError> {
     Ok(RecordingSettings {
         output_directory,
         microphone_enabled_by_default: file.microphone_enabled_by_default,
+        countdown_enabled: file.countdown_enabled,
     })
 }
 
@@ -87,12 +94,13 @@ pub(crate) fn encode(settings: &RecordingSettings) -> Result<String, SettingsErr
     let file = SettingsFileV1 {
         schema_version: SCHEMA_VERSION,
         microphone_enabled_by_default: settings.microphone_enabled_by_default,
+        countdown_enabled: settings.countdown_enabled,
         output_directory: settings
             .output_directory
             .as_ref()
             .map(|directory| directory.as_str().to_owned()),
     };
-    // Serializing two plain keys and a string cannot fail; map it anyway
+    // Serializing three plain keys and a string cannot fail; map it anyway
     // rather than panic.
     let body =
         toml::to_string(&file).map_err(|_| SettingsError::WriteFailed(SettingsIoFailure::Other))?;

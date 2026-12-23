@@ -35,6 +35,7 @@ pub fn example_settings() -> RecordingSettings {
         Ok(directory) => RecordingSettings {
             output_directory: Some(directory),
             microphone_enabled_by_default: true,
+            countdown_enabled: false,
         },
         Err(violation) => panic!("example directory rejected: {violation}"),
     }
