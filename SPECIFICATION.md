@@ -163,9 +163,9 @@ These defaults apply where the selected device and backend support them: [REQ-UX
 | Webcam | Up to 1280×720 |
 | Audio sample rate | 48 kHz when supported |
 | Countdown | 3 seconds |
-| Container | MP4, subject to platform pipeline validation |
-| Video codec | H.264 |
-| Audio codec | AAC |
+| Container | Windows: MP4; Linux: WebM (ADR-0030), subject to platform pipeline validation |
+| Video codec | Windows: H.264; Linux: VP9 |
+| Audio codec | Windows: AAC; Linux: Opus |
 | Screen + webcam bubble | Bottom-right |
 
 Device-supported formats take precedence. The app must never claim a setting is active if the selected device/backend cannot provide it. [REQ-DEV-02]
@@ -317,10 +317,12 @@ Requirements:
 
 ### 6.3 Encoding and containers
 
-Preferred output:
-- Video: MP4/H.264. [REQ-MEDIA-01]
-- Audio: AAC in MP4/M4A. [REQ-MEDIA-02]
-- Microphone-only: M4A/AAC. [REQ-MODE-MIC] [REQ-MEDIA-02]
+Default output per operating system (decided in ADR-0030):
+- Video: MP4/H.264 on Windows, WebM/VP9 on Linux. [REQ-MEDIA-01]
+- Audio: AAC in MP4/M4A on Windows, Opus in WebM on Linux. [REQ-MEDIA-02]
+- Microphone-only: M4A/AAC on Windows, WebM/Opus on Linux. [REQ-MODE-MIC] [REQ-MEDIA-02]
+
+On Windows the encoders of the operating system are used; Framelet bundles no H.264 or AAC encoder. If they are missing, Framelet records WebM and says so before recording starts. MP4 is written in fragments, so that a crash does not destroy the recording. Pictures with an odd width or height are padded to even sizes, never cropped. *(informative; rules in ADR-0030)*
 
 Hardware encoding may be preferred when it is available, supported, and stable. A software encoder fallback is required. Never assume a hardware encoder exists. [REQ-MEDIA-03]
 
@@ -351,7 +353,7 @@ Requirements:
 - Detect low disk space and write failures. [REQ-STOR-05]
 - On startup, identify incomplete temporary recordings and offer safe recovery/discard where possible. [REQ-STOR-03]
 
-A crash or power failure cannot be guaranteed to preserve a valid MP4. Recovery behavior must be documented and tested. [REQ-STOR-12]
+A crash or power failure cannot be guaranteed to preserve a valid recording. Recovery behavior must be documented and tested. [REQ-STOR-12]
 
 ### 7.1 Settings
 

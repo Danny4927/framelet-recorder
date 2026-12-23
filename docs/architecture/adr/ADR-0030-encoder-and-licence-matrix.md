@@ -1,8 +1,8 @@
 # ADR-0030: Encoder and licence matrix, default output formats
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — awaiting the maintainer's decision
-- **Outcome proposed:** Go with scope change (the default format differs per operating system)
+- **Status:** Accepted — 23 December 2026, decided by the maintainer. The legal check and the desktop runs listed under "Still open" are not part of the acceptance
+- **Outcome:** Go with scope change (the default format differs per operating system)
 - **Related:** ADR-0004, ADR-0015, ADR-0018; REQ-MEDIA-01 to REQ-MEDIA-04, REQ-SEC-02; roadmap B3; issue #38
 
 > This is an engineering assessment, not legal advice. Statements about patents repeat what the cited sources say.
@@ -49,7 +49,7 @@ Published fees, as reported by the search results: AVC pool, no royalty up to 10
 5. **VP9 has little reserve** on four slow virtual CPUs with full-motion content (1.1 times real time). VP8 is faster there and is the candidate for a lower-load setting.
 6. A missing encoder is reported before any output file exists, within a third of a second.
 
-## Proposed decision
+## Decision
 
 1. **Windows default: MP4 with H.264 and AAC from Media Foundation.** Framelet ships no H.264 or AAC encoder. The system's software encoder is the fallback REQ-MEDIA-03 asks for; it was the one tested. Microphone only: M4A with AAC.
 2. **Linux default: WebM with VP9 and Opus.** All parts are in the main plugin sets, may be redistributed, and were faster than real time. Microphone only: WebM with Opus.
@@ -61,7 +61,7 @@ Published fees, as reported by the search results: AVC pool, no royalty up to 10
 
 ## Consequences
 
-- SPECIFICATION.md §6.3, the UI text, and Phase D (D-2, D-5) change **when this is accepted**, not before. REQ-MEDIA-01 and REQ-MEDIA-02 would apply to Windows only.
+- SPECIFICATION.md §4.5 and §6.3, the traceability matrix, and Phase D follow this decision. Until Phase D delivers it, the application still writes WAV (ADR-0027).
 - Linux users get files that some video editors and Windows players may not open without an extra codec. Microsoft lists VP9 as a Store extension for Media Player.
 - Added package size: about 17 MB of native files on Linux for WebM. On Windows about 17 MB for MP4; WebM as a fallback adds the VPX, Opus, and Matroska files.
 - The media backend (GStreamer or another) is still undecided; that is ADR-0018 stage 1 in Phase D. The matrix used GStreamer as test driver only.
@@ -73,9 +73,9 @@ Published fees, as reported by the search results: AVC pool, no royalty up to 10
 - **x264 with Framelet under the GPL:** best H.264 quality, a uniform format, and Slint is also available under GPL-3.0. It fixes the project's licence for good, and the H.264 and AAC patents remain.
 - **AV1:** smaller files, but slower than VP9 here and with weaker player support.
 
-## Open before acceptance or Phase D
+## Still open
 
-- Whether the maintainer wants different formats per system, and which licence Framelet gets.
+- Which licence Framelet gets.
 - Legal check of H.264 and AAC use through Media Foundation.
 - The same runs on Windows 10 and 11 desktops and on real Linux desktops, including playback of fragmented MP4 and WebM in the players people use.
 

@@ -80,7 +80,7 @@ This replaces the former cross-cutting "Phase 7". Each slice PR must show:
 | A | Core consolidation: port-based orchestration, timeline model, data-plane and storage/media hand-off contracts, contract test suites, traceability tooling | Exit criteria A-1…A-10 and A-V1 checked (ADR-0020/0021/0022 accepted 2026-11-28; CI evidence 2026-11-29: [A-9](../verification/evidence/2026-11-29-ci-main-mutation-core.md), [A-V1](../verification/evidence/2026-11-29-ci-main-foundation.md)); phase closure blocked by open traceability rows REQ-CAP-02, REQ-CAP-04, REQ-ERR-01 | — |
 | B | Risk spikes with Go/No-Go: Windows capture (safe), webcam, encoder/licence matrix | Planned | — (parallel to A) |
 | C | Walking skeleton: microphone → WAV (interim) → storage → UI; settings and output directory | In progress — C-7 checked; the slice is implemented and automated-tested (ADR-0026 to ADR-0029, accepted). Open: C-4 review confirmation, both UI procedures, and all real-device evidence (C-5, C-6) | A |
-| D | Provisional media backend; microphone → M4A/AAC; packaging pipeline starts | Planned | B, C |
+| D | Provisional media backend; microphone → M4A/AAC (Windows) and WebM/Opus (Linux); packaging pipeline starts | Planned | B, C |
 | E | Screen capture slices: E1 Wayland, E2 Windows | Planned | D (E2 also B1 = Go) |
 | F | Webcam-only slice with preview | Planned | D, B2 = Go |
 | G | Screen + webcam composition (picture-in-picture) | Planned | E, F |
@@ -147,7 +147,7 @@ Exit criteria and proof:
 
 - **B1 — Windows screen capture without first-party unsafe.** Most `windows`-crate COM/WinRT calls are `unsafe fn`, so Windows Graphics Capture must come through a reviewed wrapper that exposes a safe API. Prototype display and window capture, user-mediated picker, frame delivery into owned `VideoFrame`s, stop/release. If no safe wrapper is viable, the ADR must state the consequence for Windows support (AGENTS.md: stop and explain, never work around).
 - **B2 — Webcam.** Enumerate cameras, negotiate formats, deliver owned frames, and handle unplug on Windows and Linux with nokhwa and at least one alternative (for example a PipeWire camera portal on Linux).
-- **B3 — Encoder and licence matrix.** For MP4/H.264/AAC and at least one royalty-free alternative (for example WebM/VP9/Opus), list per OS which encoders are available (OS-provided such as Media Foundation via the media runtime, OpenH264, x264, FDK/AAC alternatives), their licences, patent and redistribution implications, and packaging footprint. The result may change the default output format in SPECIFICATION.md §4.5/§6.3 — that is the point of doing it early. *Matrix and runs exist (23 December 2026):* [ADR-0030](adr/ADR-0030-encoder-and-licence-matrix.md) (Proposed), evidence for [Linux](../verification/evidence/2026-12-23-linux-encoder-matrix.md) and [Windows](../verification/evidence/2026-12-23-windows-encoder-matrix.md). Open: the maintainer's decision, and runs on desktop reference systems.
+- **B3 — Encoder and licence matrix.** For MP4/H.264/AAC and at least one royalty-free alternative (for example WebM/VP9/Opus), list per OS which encoders are available (OS-provided such as Media Foundation via the media runtime, OpenH264, x264, FDK/AAC alternatives), their licences, patent and redistribution implications, and packaging footprint. The result may change the default output format in SPECIFICATION.md §4.5/§6.3 — that is the point of doing it early. *Matrix and runs exist (23 December 2026):* [ADR-0030](adr/ADR-0030-encoder-and-licence-matrix.md) (accepted), evidence for [Linux](../verification/evidence/2026-12-23-linux-encoder-matrix.md) and [Windows](../verification/evidence/2026-12-23-windows-encoder-matrix.md). Open: runs on desktop reference systems.
 
 Exit criteria and proof:
 
@@ -187,7 +187,7 @@ Note (C-7): checked on 28 November 2026. The maintainer accepted [ADR-0023](adr/
 
 Deliverables:
 - Provisional backend ADR based on the B3 matrix and existing PoC evidence; the backend is used only in a `media-*` adapter crate.
-- Microphone → M4A/AAC (or the format chosen in B3) replacing the interim WAV path; WAV may remain as a diagnostic option only if documented.
+- Microphone → M4A/AAC on Windows and WebM/Opus on Linux ([ADR-0030](adr/ADR-0030-encoder-and-licence-matrix.md)) replacing the interim WAV path; WAV may remain as a diagnostic option only if documented.
 - Encoder-specific error injection, process interruption, and incomplete-output cleanup tests.
 - First measurements (CPU, RSS, start latency, stop-to-finalize) on the reference machines.
 - Packaging pipeline: CI builds installable Windows and Linux artifacts including the backend's native runtime and an explicit plugin allowlist; clean-machine smoke install.
