@@ -1347,6 +1347,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "framelet-media-wav"
+version = "0.1.0"
+dependencies = [
+ "framelet-capture-api",
+ "framelet-core",
+]
+
+[[package]]
 name = "framelet-settings"
 version = "0.1.0"
 dependencies = [
