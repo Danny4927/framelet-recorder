@@ -80,10 +80,9 @@ advisories against `serde_json` 1.0.154 and yanked `serde`/`serde_core`/`serde_d
 They remain unaudited baseline. Importing the `isrg` audit set, trusting the publisher `dtolnay`, or
 certifying the deltas is left to the maintainer (issue #74).
 
-Open decision (23 December 2026, [ADR-0028](adr/ADR-0028-cpal-microphone-adapter.md)): the
-dependencies of the microphone and folder adapters have no audits, and the build-time crate
-`target-lexicon` uses a licence outside the allow list. `cargo vet` and `cargo deny check`
-therefore fail until the maintainer decides. No exemption or licence was added.
+On 23 December 2026 the maintainer approved 34 exemptions for the microphone and folder adapters
+and a licence exception for `target-lexicon`
+([ADR-0028](adr/ADR-0028-cpal-microphone-adapter.md)). They remain unaudited baseline.
 
 ## Architecture enforcement scope
 

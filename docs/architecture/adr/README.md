@@ -31,7 +31,7 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0024](ADR-0024-github-issues-and-proof-of-delivery.md) | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11, maintainer); supersedes the roadmap planning policy and former REQ-PROC-02 wording; amends ADR-0022 decision 3 |
 | [ADR-0026](ADR-0026-audio-loss-discard-and-shared-clock.md) | Audio sample formats, audio-loss outcome, discard, countdown, and one shared clock | Proposed; amends ADR-0005, ADR-0012, ADR-0017, ADR-0020, ADR-0023 |
 | [ADR-0027](ADR-0027-interim-wav-media-pipeline.md) | Interim WAV media pipeline for microphone recordings | Proposed |
-| [ADR-0028](ADR-0028-cpal-microphone-adapter.md) | Production microphone adapter over CPAL | Proposed; needs a supply-chain decision |
+| [ADR-0028](ADR-0028-cpal-microphone-adapter.md) | Production microphone adapter over CPAL | Proposed; supply-chain exceptions approved |
 | [ADR-0029](ADR-0029-folder-dialog-and-videos-folder.md) | Native folder dialog and default videos folder | Proposed; amends ADR-0023 |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.

@@ -1,7 +1,7 @@
 # ADR-0028: Production microphone adapter over CPAL
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance, including the supply-chain decision below
+- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance; the supply-chain exceptions below were approved on 23 December 2026
 - **Builds on:** ADR-0008 (CPAL evaluation), ADR-0009 (callback ring), ADR-0020, ADR-0026
 - **Related:** roadmap C1, criteria C-3 to C-6; REQ-FLOW-03 to REQ-FLOW-05, REQ-DEV-01, REQ-SEC-02; issues #39, #43, #44
 
@@ -39,12 +39,13 @@ An allocation-counting test would need an `unsafe impl GlobalAlloc`, which the p
 | `cpal` 0.18.2 | device access | Apache-2.0 | maintained by RustAudio; contains unsafe FFI to WASAPI, ALSA, and PipeWire |
 | `pipewire`, `libspa` 0.10.1 | Linux, via `cpal` | MIT | freedesktop.org project; FFI; built with `system-deps` |
 | `alsa` 0.11.0 | Linux, via `cpal` | Apache-2.0/MIT | FFI |
-| `target-lexicon` 0.13.5 | build-time only, via `system-deps` | Apache-2.0 WITH LLVM-exception | licence is **not** on the project's allow list |
+| `target-lexicon` 0.13.5 | build-time only, via `system-deps` | Apache-2.0 WITH LLVM-exception | licence allowed for this crate only |
 | `loom` 0.7.2 | tests only | MIT | never in the application |
 
-`cargo audit --deny unsound` passes. `cargo deny check` fails on the `target-lexicon` licence, and `cargo vet` has no audits for the new crates. Both are deliberately left failing: [quality-gates.md](../quality-gates.md) reserves new exemptions and licence changes for the maintainer.
+`cargo audit --deny unsound`, `cargo deny check`, and `cargo vet` pass. On 23 December 2026 the maintainer approved:
 
-**Decision needed from the maintainer:** allow `Apache-2.0 WITH LLVM-exception` (for `target-lexicon` only, or generally), and audit, import audits for, or exempt the crates `cargo vet` lists.
+- 34 `cargo vet` exemptions for the exact versions added by this ADR and ADR-0029 and their transitive crates (crates used only by tests with `safe-to-run`). An exemption is **not** a review; the crates belong to the unaudited baseline.
+- `Apache-2.0 WITH LLVM-exception` as an exception for `target-lexicon` only.
 
 ## Alternatives
 

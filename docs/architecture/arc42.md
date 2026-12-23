@@ -385,7 +385,7 @@ SPECIFICATION.md contains performance targets. Publish measurements only with ha
 | One invalid settings value resets all settings to defaults | User loses preferences until the file is fixed | File is preserved, error names the line or rule; whole-file rejection is a deliberate ADR-0023 decision, confirmed at acceptance |
 | `APPDATA`/`HOME` missing or redirected | Settings location unavailable | Typed `LocationUnavailable` with defaults; revisit a Known Folder lookup if observed (ADR-0023 alternatives) |
 | Recovery scan calls the concrete storage function from the composition root instead of a core port | Recovery discovery is not testable through the core with fakes | Known debt; move behind a port when recovery handling is designed (Phase C) |
-| New native dependencies (`cpal`, `pipewire`, `rfd`) are unaudited and one build-time licence is not on the allow list | `cargo vet` and `cargo deny` fail; no merge | Maintainer decision requested in ADR-0028 |
+| New native dependencies (`cpal`, `pipewire`, `rfd`) are unaudited | Undetected defect or malicious code in a crate with device access | Exact version pins, RustSec checks, exemptions approved by the maintainer (ADR-0028); replace them by audits |
 | The microphone slice has only run with a virtual device on Linux | Real devices, drivers, and Windows may behave differently | Evidence records for C-5 and C-6 (issues #43, #44) |
 | The folder dialog cannot tell "cancelled" from "no dialog available" | Unclear feedback on desktops without a portal | The message covers both cases; `ashpd` is the alternative (ADR-0029) |
 

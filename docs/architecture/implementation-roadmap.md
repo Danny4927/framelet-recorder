@@ -79,7 +79,7 @@ This replaces the former cross-cutting "Phase 7". Each slice PR must show:
 | — | Foundation (former Phases 0, 1, Phase 2 PoC work, Phase 3 adapter slice) | Delivered; formal verification folded into Phase A | — |
 | A | Core consolidation: port-based orchestration, timeline model, data-plane and storage/media hand-off contracts, contract test suites, traceability tooling | Exit criteria A-1…A-10 and A-V1 checked (ADR-0020/0021/0022 accepted 2026-11-28; CI evidence 2026-11-29: [A-9](../verification/evidence/2026-11-29-ci-main-mutation-core.md), [A-V1](../verification/evidence/2026-11-29-ci-main-foundation.md)); phase closure blocked by open traceability rows REQ-CAP-02, REQ-CAP-04, REQ-ERR-01 | — |
 | B | Risk spikes with Go/No-Go: Windows capture (safe), webcam, encoder/licence matrix | Planned | — (parallel to A) |
-| C | Walking skeleton: microphone → WAV (interim) → storage → UI; settings and output directory | In progress — C-7 checked; the slice is implemented and automated-tested (ADR-0026 to ADR-0029, Proposed). Open: maintainer acceptance, supply-chain decision (ADR-0028), CI runs, and all real-device evidence (C-5, C-6) | A |
+| C | Walking skeleton: microphone → WAV (interim) → storage → UI; settings and output directory | In progress — C-7 checked; the slice is implemented and automated-tested (ADR-0026 to ADR-0029, Proposed). Open: maintainer acceptance of the ADRs, CI runs, and all real-device evidence (C-5, C-6) | A |
 | D | Provisional media backend; microphone → M4A/AAC; packaging pipeline starts | Planned | B, C |
 | E | Screen capture slices: E1 Wayland, E2 Windows | Planned | D (E2 also B1 = Go) |
 | F | Webcam-only slice with preview | Planned | D, B2 = Go |

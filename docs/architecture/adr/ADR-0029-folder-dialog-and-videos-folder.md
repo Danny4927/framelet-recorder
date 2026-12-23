@@ -1,7 +1,7 @@
 # ADR-0029: Native folder dialog and default videos folder
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance, including the supply-chain decision below
+- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance
 - **Amends:** ADR-0023 (its rejected Known Folder lookup is now used for the videos folder; the settings file location is unchanged)
 - **Related:** REQ-STOR-04, REQ-STOR-06; issues #45, #47
 
@@ -25,7 +25,7 @@ Users need to choose where recordings go, and the default must be the platform's
 | `pollster` 1.0.3 | MIT OR Apache-2.0 | small executor used by `rfd` |
 | `known-folders` 1.4.2 | Apache-2.0 OR MIT | thin wrapper over `SHGetKnownFolderPath`; empty on other systems |
 
-`cargo vet` has no audits for these crates; see the maintainer decision in [ADR-0028](ADR-0028-cpal-microphone-adapter.md).
+The crates are unaudited and exempted in `cargo vet`; see [ADR-0028](ADR-0028-cpal-microphone-adapter.md).
 
 ## Alternatives
 
@@ -35,4 +35,4 @@ Users need to choose where recordings go, and the default must be the platform's
 
 ## Validation
 
-`framelet_folder_dialog::tests::*`, `framelet_desktop::settings_jobs::tests::*`, `framelet_settings::videos::xdg::tests::*`. The `zenity` fallback and the missing-dialog message were seen in a container. The portal dialog, the Windows dialog, and the Windows known folder have not been run.
+`framelet_folder_dialog::tests::*`, `framelet_desktop::settings_jobs::tests::*`, `framelet_settings::videos::xdg::tests::*`, and on Windows `framelet_settings::videos::windows_tests::known_videos_folder_is_the_default`. The `zenity` fallback and the missing-dialog message were seen in a container. The portal dialog and the Windows dialog have not been run.

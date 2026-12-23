@@ -169,3 +169,15 @@ mod xdg {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    #[test]
+    fn known_videos_folder_is_the_default() {
+        let directory = super::default_output_directory().expect("Windows has a videos folder");
+        let path = directory.as_path();
+        assert!(path.is_absolute());
+        assert!(path.ends_with("Framelet"));
+        assert_eq!(path.parent(), super::videos_folder().as_deref());
+    }
+}

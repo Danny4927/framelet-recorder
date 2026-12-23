@@ -21,6 +21,11 @@ allow = [
 ]
 confidence-threshold = 0.90
 
+# Build-time only, through cpal -> pipewire -> system-deps (ADR-0028).
+[[licenses.exceptions]]
+crate = "target-lexicon"
+allow = ["Apache-2.0 WITH LLVM-exception"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
