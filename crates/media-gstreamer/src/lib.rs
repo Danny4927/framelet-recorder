@@ -215,12 +215,20 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
             format,
             path: session.target.as_path().to_path_buf(),
         };
-        let worker = std::thread::Builder::new()
+        let worker = match std::thread::Builder::new()
             .name("framelet-media".into())
             .spawn(move || worker.run())
-            .map_err(|error| {
-                PortError::EncoderFailed(format!("the recording worker did not start: {error}"))
-            })?;
+        {
+            Ok(worker) => worker,
+            Err(error) => {
+                let error = PortError::EncoderFailed(format!(
+                    "the recording worker did not start: {error}"
+                ));
+                // `close` reports the same cause.
+                session.stage = Stage::Failed(error.clone());
+                return Err(error);
+            }
+        };
         session.stage = Stage::Running {
             commands,
             abort,

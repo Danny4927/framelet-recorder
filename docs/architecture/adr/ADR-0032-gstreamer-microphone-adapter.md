@@ -1,7 +1,7 @@
 # ADR-0032: GStreamer adapter for microphone recordings, inside the restarted application
 
 - **Date:** 23 December 2026
-- **Status:** Proposed
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Related:** ADR-0020, ADR-0021, ADR-0027, ADR-0030, ADR-0031; REQ-MEDIA-02, REQ-MEDIA-03, REQ-SEC-03; roadmap D-2; issue #51
 
 ## Context
@@ -57,6 +57,6 @@ Building the workspace now needs GStreamer's development files, on Windows as we
 ## Validation
 
 - Shared media contract suite and synthetic recordings, inspected with `ffprobe` and decoded with `ffmpeg`: `crates/media-gstreamer/tests/recording.rs`. Each test runs in a process prepared by the policy that sees only the allowed plugins.
-- Plugin rules: `framelet_media_gstreamer::plugin_policy::tests`. The two tests with a planted plugin run on Linux; Windows is covered by `poc/encoder-matrix/plugin_paths.py`.
+- Plugin rules: `framelet_media_gstreamer::plugin_policy::tests`. The two tests with a planted plugin run on Linux; on Windows only GStreamer itself was checked this way (`poc/encoder-matrix/plugin_paths.py`), not this crate.
 - Placement: `framelet_core::audio_track::tests`, and the unchanged worker tests of the WAV pipeline.
 - Open: playback in two players per system, real devices, D-3 to D-6.

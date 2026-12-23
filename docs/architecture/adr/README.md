@@ -35,6 +35,6 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0029](ADR-0029-folder-dialog-and-videos-folder.md) | Native folder dialog and default videos folder | Accepted; amends ADR-0023 |
 | [ADR-0030](ADR-0030-encoder-and-licence-matrix.md) | Encoder and licence matrix, default output formats | Accepted |
 | [ADR-0031](ADR-0031-provisional-gstreamer-backend.md) | GStreamer as provisional media backend | Accepted (stage 1) |
-| [ADR-0032](ADR-0032-gstreamer-microphone-adapter.md) | GStreamer adapter for microphone recordings, inside the restarted application | Proposed |
+| [ADR-0032](ADR-0032-gstreamer-microphone-adapter.md) | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.

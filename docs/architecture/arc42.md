@@ -341,7 +341,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0029 | Native folder dialog and default videos folder | Accepted |
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
 | ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
-| ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Proposed |
+| ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 
 ## 10. Quality Requirements
 
