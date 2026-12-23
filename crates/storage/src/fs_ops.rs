@@ -31,6 +31,9 @@ pub(crate) trait FileOperations {
     /// Opens an existing regular file for reading and writing. A symlink or
     /// any other file type fails with `InvalidInput` (REQ-STOR-08).
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle>;
+    /// Size of a regular file. A symlink or any other file type fails with
+    /// `InvalidInput`.
+    fn file_size(&self, path: &Path) -> io::Result<u64>;
     /// Flushes buffered writes.
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()>;
     /// Closes the handle: performs the file's single `sync_all` (data and metadata),
@@ -72,17 +75,23 @@ impl FileOperations for StdFileOperations {
     }
 
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle> {
-        if !fs::symlink_metadata(path)?.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "candidate is not a regular file",
-            ));
-        }
+        self.file_size(path)?;
         OpenOptions::new()
             .read(true)
             .write(true)
             .open(path)
             .map(|file| FileHandle { file })
+    }
+
+    fn file_size(&self, path: &Path) -> io::Result<u64> {
+        let metadata = fs::symlink_metadata(path)?;
+        if !metadata.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "candidate is not a regular file",
+            ));
+        }
+        Ok(metadata.len())
     }
 
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()> {

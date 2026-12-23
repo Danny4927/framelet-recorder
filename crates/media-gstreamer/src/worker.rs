@@ -12,7 +12,6 @@ use framelet_core::audio_track::AudioTrack;
 use framelet_core::data_plane::{AudioPacket, AudioStream, Received};
 use framelet_core::ports::{MonotonicClock, PortError};
 
-use crate::format::MicrophoneFormat;
 use crate::pipeline::AudioPipeline;
 
 /// Upper bound for reacting to a command, an abort, or an encoder error.
@@ -32,7 +31,7 @@ pub struct Worker {
     pub abort: Arc<AtomicBool>,
     pub clock: Arc<dyn MonotonicClock>,
     pub origin: Duration,
-    pub format: MicrophoneFormat,
+    pub encoding: &'static str,
     pub path: PathBuf,
 }
 
@@ -109,7 +108,7 @@ impl Recording {
         };
         if self.pipeline.is_none() {
             self.pipeline = Some(AudioPipeline::start(
-                worker.format,
+                worker.encoding,
                 &worker.path,
                 &packet.block,
                 Arc::clone(&worker.abort),

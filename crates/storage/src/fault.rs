@@ -14,6 +14,7 @@ use crate::fs_ops::{DirectoryEntry, FileHandle, FileOperations, StdFileOperation
 pub(crate) enum Operation {
     CreateExclusive,
     OpenExisting,
+    FileSize,
     PathIsOccupied,
     Flush,
     Close,
@@ -141,6 +142,11 @@ impl FileOperations for FaultyFileOperations {
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle> {
         self.control.record(Operation::OpenExisting)?;
         self.inner.open_existing(path)
+    }
+
+    fn file_size(&self, path: &Path) -> io::Result<u64> {
+        self.control.record(Operation::FileSize)?;
+        self.inner.file_size(path)
     }
 
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()> {

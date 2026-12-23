@@ -3,7 +3,9 @@
 //! Every suite takes a factory that returns a fresh [`StorageSubject`] and
 //! panics with a descriptive message when the adapter breaks the contract.
 
-use crate::domain::{RecordingArtifact, RecordingConfiguration, RecordingId, RecordingMode};
+use crate::domain::{
+    RecordingArtifact, RecordingConfiguration, RecordingId, RecordingMode, Recoverability,
+};
 use crate::ports::{ClosedOutput, OutputTarget, PortError, RecordingStoragePort};
 
 /// A storage adapter under test plus the means to stand in for a media writer.
@@ -186,6 +188,36 @@ pub fn rejects_foreign_closed_output<S: StorageSubject>(mut make: impl FnMut() -
     }
 }
 
+/// Keeping the output of a failed recording leaves it untouched, tells whether
+/// it holds data, and ends the reservation: it can neither be published nor
+/// removed afterwards.
+pub fn keeps_failed_output_for_recovery<S: StorageSubject>(mut make: impl FnMut() -> S) {
+    let mut subject = make();
+    for (id, bytes, expected) in [
+        (8, &b"partial"[..], Recoverability::Possible),
+        (9, &b""[..], Recoverability::Nothing),
+    ] {
+        let reservation = subject
+            .storage()
+            .begin(RecordingId::new(id), &configuration())
+            .unwrap_or_else(|error| panic!("begin failed: {error}"));
+        subject.write_media(&reservation.target, bytes);
+        assert_eq!(subject.storage().keep(&reservation.session), Ok(expected));
+        let again = subject.storage().keep(&reservation.session);
+        assert!(is_invalid_input(&again), "second keep: {again:?}");
+        assert_eq!(subject.storage().abort(&reservation.session), Ok(()));
+        let late = subject.storage().publish(
+            &reservation.session,
+            ClosedOutput::new(reservation.target.clone()),
+        );
+        assert!(is_invalid_input(&late), "publish after keep: {late:?}");
+        assert!(
+            subject.candidate_exists(&reservation.target),
+            "kept output must stay"
+        );
+    }
+}
+
 /// Publishing a session the adapter never issued fails with `InvalidInput`;
 /// aborting it is a no-op.
 pub fn rejects_unknown_session<S: StorageSubject>(mut make: impl FnMut() -> S) {
@@ -218,4 +250,5 @@ pub fn run_all<S: StorageSubject>(mut make: impl FnMut() -> S) {
     abort_is_idempotent_and_spares_published_output(&mut make);
     rejects_foreign_closed_output(&mut make);
     rejects_unknown_session(&mut make);
+    keeps_failed_output_for_recovery(&mut make);
 }

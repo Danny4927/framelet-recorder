@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use framelet_capture_api::SourceDescriptor;
 use framelet_core::ports::{ErrorCategory, PortError};
-use framelet_core::{ApplicationError, AudioLoss, CapabilityFailure, RecordingCapability};
+use framelet_core::{
+    ApplicationError, AudioLoss, CapabilityFailure, RecordingCapability, Recoverability,
+};
 
 use crate::recorder::{Outcome, Phase, RecorderStatus};
 
@@ -81,8 +83,20 @@ fn elapsed_text(elapsed: Duration) -> String {
     }
 }
 
-const PARTIAL: &str =
-    " Der bis dahin aufgenommene Ton bleibt als temporäre Datei (.part) im Speicherort.";
+/// What is left of a failed recording, appended to the reason.
+const fn recoverability_text(recoverability: Recoverability) -> &'static str {
+    match recoverability {
+        Recoverability::Possible => {
+            " Der bis dahin aufgenommene Ton bleibt als temporäre Datei (.part) im Speicherort \
+             und lässt sich möglicherweise noch abspielen."
+        }
+        Recoverability::Nothing => " Es wurde kein Ton gesichert.",
+        Recoverability::Unknown => {
+            " Ob der bis dahin aufgenommene Ton erhalten ist, ließ sich nicht prüfen. Suche im \
+             Speicherort nach einer temporären Datei (.part)."
+        }
+    }
+}
 
 fn outcome_message(outcome: &Outcome) -> (String, Tone) {
     match outcome {
@@ -110,11 +124,11 @@ fn outcome_message(outcome: &Outcome) -> (String, Tone) {
         ),
         Outcome::Failed {
             error,
-            kept_partial,
+            recoverability,
         } => {
             let mut text = format!("Nicht gespeichert: {}", application_error_text(error));
-            if *kept_partial {
-                text.push_str(PARTIAL);
+            if let Some(recoverability) = recoverability {
+                text.push_str(recoverability_text(*recoverability));
             }
             (text, Tone::Error)
         }
@@ -271,7 +285,7 @@ mod tests {
                     failure: CapabilityFailure { capability, error },
                     additional_failures: Vec::new(),
                 },
-                kept_partial: false,
+                recoverability: None,
             }),
             ..RecorderStatus::default()
         }
@@ -330,6 +344,41 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_recording_tells_what_is_left() {
+        let view = |recoverability| {
+            RecorderView::from(&RecorderStatus {
+                outcome: Some(Outcome::Failed {
+                    error: ApplicationError::CapabilityFailed {
+                        failure: CapabilityFailure {
+                            capability: RecordingCapability::MediaPipeline,
+                            error: PortError::EncoderFailed("adapter detail".into()),
+                        },
+                        additional_failures: Vec::new(),
+                    },
+                    recoverability,
+                }),
+                ..RecorderStatus::default()
+            })
+        };
+        let texts = [
+            Some(Recoverability::Possible),
+            Some(Recoverability::Nothing),
+            Some(Recoverability::Unknown),
+            None,
+        ]
+        .map(|recoverability| {
+            let view = view(recoverability);
+            assert_eq!(view.tone, Tone::Error);
+            assert!(view.message.starts_with("Nicht gespeichert"));
+            view.message
+        });
+        assert!(texts[0].contains(".part") && texts[0].contains("möglicherweise"));
+        assert!(texts[1].contains("kein Ton gesichert") && !texts[1].contains(".part"));
+        assert!(texts[2].contains("nicht prüfen"));
+        assert_eq!(texts.iter().collect::<HashSet<_>>().len(), texts.len());
+    }
+
+    #[test]
     fn kept_partial_file_is_mentioned() {
         let status = RecorderStatus {
             outcome: Some(Outcome::Failed {
@@ -337,7 +386,7 @@ mod tests {
                     kind: SourceKind::Microphone,
                     additional_failures: Vec::new(),
                 },
-                kept_partial: true,
+                recoverability: Some(Recoverability::Possible),
             }),
             ..RecorderStatus::default()
         };

@@ -61,6 +61,20 @@ pub enum RecordingState {
     Cancelled,
 }
 
+/// What is left of a recording that failed (REQ-ERR-07).
+///
+/// It never promises a playable file: nobody can know that before a player
+/// has opened it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Recoverability {
+    /// The unfinished file was kept and holds media up to the failure.
+    Possible,
+    /// Nothing was written, so there is nothing to recover.
+    Nothing,
+    /// The unfinished file could not be examined.
+    Unknown,
+}
+
 /// Validated immutable configuration for a recording session.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecordingConfiguration {

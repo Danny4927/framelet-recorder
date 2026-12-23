@@ -612,7 +612,8 @@ fn essential_source_loss_stops_without_publishing_and_keeps_candidate() {
             "screen.stop",
             "microphone.stop",
             "media.drain",
-            "media.close"
+            "media.close",
+            "storage.keep"
         ],
         "remaining sources stop and media finalizes for recovery; nothing is published or aborted"
     );
@@ -993,4 +994,94 @@ fn pipeline_failure_while_recording_stops_without_publishing() {
     assert!(calls.contains(&"microphone.stop".to_owned()));
     assert!(!calls.contains(&"storage.publish".to_owned()));
     assert!(!calls.contains(&"storage.abort".to_owned()));
+}
+
+/// REQ-ERR-07: every way a running recording can fail ends without a
+/// completed recording, and the user learns what is left of it.
+#[test]
+fn every_failure_reports_what_is_left_of_the_recording() {
+    for (faults, lost) in [
+        (&["media.start.crash", "media.drain"][..], false),
+        (&["media.drain"], false),
+        (&["media.close"], false),
+        (&["media.close.foreign"], false),
+        (&["storage.publish"], false),
+        (&["microphone.stop"], false),
+        (&[], true),
+    ] {
+        for (switch, expected) in [
+            ("storage.begin.written", Recoverability::Possible),
+            ("nothing written", Recoverability::Nothing),
+            ("storage.keep", Recoverability::Unknown),
+        ] {
+            let mut h = harness();
+            h.faults.add(switch);
+            for fault in faults {
+                h.faults.add(fault);
+            }
+            h.app
+                .prepare(request(70, RecordingMode::Microphone, false))
+                .unwrap();
+            h.app.start(id(70)).unwrap();
+            if lost {
+                h.microphone.lose_all();
+            }
+            // As the recording worker does: look first, then stop.
+            let ended = h
+                .app
+                .process_source_losses(id(70))
+                .and_then(|_| h.app.stop(id(70)));
+            assert!(ended.is_err(), "{faults:?}");
+            let session = h.app.session(id(70)).unwrap();
+            assert_eq!(session.state(), RecordingState::Failed);
+            assert!(session.artifact().is_none());
+            assert!(!h.log.calls().contains(&"storage.abort".to_owned()));
+            match h.events.history().last() {
+                Some(RecordingEvent::Failed { recoverability, .. }) => {
+                    assert_eq!(*recoverability, expected, "{faults:?}, {switch}");
+                }
+                other => panic!("{faults:?}: {other:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_loss_found_only_at_stop_reports_what_is_left() {
+    let mut h = harness();
+    h.faults.add("storage.begin.written");
+    h.app
+        .prepare(request(71, RecordingMode::Microphone, false))
+        .unwrap();
+    h.app.start(id(71)).unwrap();
+    h.microphone.lose_all();
+    h.app.stop(id(71)).unwrap_err();
+    assert!(matches!(
+        h.events.history().last(),
+        Some(RecordingEvent::Failed {
+            recoverability: Recoverability::Possible,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_failed_start_leaves_nothing_to_recover() {
+    for fault in ["media.start", "microphone.start"] {
+        let mut h = harness();
+        h.faults.add("storage.begin.written");
+        h.faults.add(fault);
+        h.app
+            .prepare(request(72, RecordingMode::Microphone, false))
+            .unwrap();
+        h.app.start(id(72)).unwrap_err();
+        assert!(h.log.calls().contains(&"storage.abort".to_owned()));
+        assert!(matches!(
+            h.events.history().last(),
+            Some(RecordingEvent::Failed {
+                recoverability: Recoverability::Nothing,
+                ..
+            })
+        ));
+    }
 }

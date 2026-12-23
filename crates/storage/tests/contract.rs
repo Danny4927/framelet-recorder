@@ -87,6 +87,11 @@ fn filesystem_storage_rejects_foreign_closed_output() {
 }
 
 #[test]
+fn filesystem_storage_keeps_failed_output_for_recovery() {
+    storage::keeps_failed_output_for_recovery(FileSystemSubject::new);
+}
+
+#[test]
 fn filesystem_storage_rejects_unknown_session() {
     storage::rejects_unknown_session(FileSystemSubject::new);
 }

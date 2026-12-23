@@ -17,7 +17,7 @@ use framelet_capture_api::SourceId;
 use crate::data_plane::{MediaSinks, StreamMonitor};
 use crate::domain::{
     AudioLoss, DomainError, RecordingConfiguration, RecordingId, RecordingSession, RecordingState,
-    SourceKind, SourceLossOutcome,
+    Recoverability, SourceKind, SourceLossOutcome,
 };
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
@@ -543,8 +543,23 @@ impl RecordingApplication {
         Ok(())
     }
 
+    /// Leaves the temporary output of a failed recording in place and finds
+    /// out what it holds. A failed look is reported as `Unknown`, never as
+    /// something recoverable.
+    fn keep_candidate(ports: &mut RecordingPorts, storage: &StorageSessionId) -> Recoverability {
+        ports
+            .storage
+            .keep(storage)
+            .unwrap_or(Recoverability::Unknown)
+    }
+
     /// Marks a session failed, publishes the fact, and returns the error.
-    fn fail_session(&mut self, index: usize, error: ApplicationError) -> ApplicationError {
+    fn fail_session(
+        &mut self,
+        index: usize,
+        error: ApplicationError,
+        recoverability: Recoverability,
+    ) -> ApplicationError {
         let managed = &mut self.sessions[index];
         managed.resources = None;
         // `fail` only rejects Completed/Cancelled; callers only pass active sessions.
@@ -554,16 +569,22 @@ impl RecordingApplication {
         self.ports.events.publish(RecordingEvent::Failed {
             recording_id: managed.session.id(),
             reason: error.to_string(),
+            recoverability,
         });
         error
     }
 
     /// Like [`Self::fail_session`] for a list of capability failures.
-    fn fail_with(&mut self, index: usize, failures: Vec<CapabilityFailure>) -> ApplicationError {
+    fn fail_with(
+        &mut self,
+        index: usize,
+        failures: Vec<CapabilityFailure>,
+        recoverability: Recoverability,
+    ) -> ApplicationError {
         let id = self.sessions[index].session.id();
         let error = ApplicationError::from_failures(failures)
             .unwrap_or(ApplicationError::ResourcesMissing(id));
-        self.fail_session(index, error)
+        self.fail_session(index, error, recoverability)
     }
 }
 
@@ -651,7 +672,11 @@ impl RecordingUseCases for RecordingApplication {
     fn start(&mut self, id: RecordingId) -> Result<RecordingState, ApplicationError> {
         let index = self.require_state(id, &[RecordingState::Ready], RecordingState::Ready)?;
         let Some(mut resources) = self.sessions[index].resources.take() else {
-            return Err(self.fail_session(index, ApplicationError::ResourcesMissing(id)));
+            return Err(self.fail_session(
+                index,
+                ApplicationError::ResourcesMissing(id),
+                Recoverability::Unknown,
+            ));
         };
 
         if let Err(error) = self.ports.media.start(&resources.media) {
@@ -661,7 +686,7 @@ impl RecordingUseCases for RecordingApplication {
                 &resources.media,
                 &resources.storage,
             ));
-            return Err(self.fail_with(index, failures));
+            return Err(self.fail_with(index, failures, Recoverability::Nothing));
         }
 
         let configuration = self.sessions[index].session.configuration().clone();
@@ -694,7 +719,7 @@ impl RecordingUseCases for RecordingApplication {
                         &resources.media,
                         &resources.storage,
                     ));
-                    return Err(self.fail_with(index, failures));
+                    return Err(self.fail_with(index, failures, Recoverability::Nothing));
                 }
             }
         }
@@ -745,7 +770,7 @@ impl RecordingUseCases for RecordingApplication {
     /// media is flushed as far as possible. On any failure, or if a source the
     /// mode needs was lost, the session becomes `Failed`, nothing is
     /// published, and the temporary output is *kept* for recovery discovery
-    /// instead of being aborted. Stopping an ended session is a no-op.
+    /// instead of being aborted; the `Failed` event tells what it holds. Stopping an ended session is a no-op.
     fn stop(&mut self, id: RecordingId) -> Result<RecordingState, ApplicationError> {
         let index = self.index_of(id)?;
         let current = self.sessions[index].session.state();
@@ -762,7 +787,11 @@ impl RecordingUseCases for RecordingApplication {
         )?;
         self.sessions[index].session.begin_finalization()?;
         let Some(mut resources) = self.sessions[index].resources.take() else {
-            return Err(self.fail_session(index, ApplicationError::ResourcesMissing(id)));
+            return Err(self.fail_session(
+                index,
+                ApplicationError::ResourcesMissing(id),
+                Recoverability::Unknown,
+            ));
         };
 
         let mut failures = Vec::new();
@@ -780,20 +809,25 @@ impl RecordingUseCases for RecordingApplication {
                 kind,
                 additional_failures: failures,
             };
-            return Err(self.fail_session(index, error));
+            let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
+            return Err(self.fail_session(index, error, kept));
         }
         if let Some(error) = losses.error.or(audio_loss.err().map(Into::into)) {
-            return Err(self.fail_session(index, error));
+            let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
+            return Err(self.fail_session(index, error, kept));
         }
         if !failures.is_empty() {
-            return Err(self.fail_with(index, failures));
+            let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
+            return Err(self.fail_with(index, failures, kept));
         }
         let Some(closed) = closed.filter(|closed| closed.target() == &resources.target) else {
+            let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
             return Err(self.fail_with(
                 index,
                 vec![media_failure(PortError::InvalidInput(
                     "closed output does not match the reserved target".into(),
                 ))],
+                kept,
             ));
         };
 
@@ -806,7 +840,10 @@ impl RecordingUseCases for RecordingApplication {
                 });
                 Ok(RecordingState::Completed)
             }
-            Err(error) => Err(self.fail_with(index, vec![storage_failure(error)])),
+            Err(error) => {
+                let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
+                Err(self.fail_with(index, vec![storage_failure(error)], kept))
+            }
         }
     }
 
@@ -820,7 +857,11 @@ impl RecordingUseCases for RecordingApplication {
             return Ok(state);
         }
         let Some(mut resources) = self.sessions[index].resources.take() else {
-            return Err(self.fail_session(index, ApplicationError::ResourcesMissing(id)));
+            return Err(self.fail_session(
+                index,
+                ApplicationError::ResourcesMissing(id),
+                Recoverability::Unknown,
+            ));
         };
         let (lost, live): (Vec<_>, Vec<_>) = resources
             .captures
@@ -869,7 +910,8 @@ impl RecordingUseCases for RecordingApplication {
             kind,
             additional_failures: failures,
         };
-        Err(self.fail_session(index, error))
+        let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
+        Err(self.fail_session(index, error, kept))
     }
 
     fn cancel(&mut self, id: RecordingId) -> Result<RecordingState, ApplicationError> {

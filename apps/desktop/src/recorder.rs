@@ -23,7 +23,7 @@ use framelet_core::settings::OutputDirectory;
 use framelet_core::{
     ApplicationError, AudioLoss, PrepareRecording, RecordingApplication, RecordingConfiguration,
     RecordingId, RecordingMode, RecordingPorts, RecordingSources, RecordingState,
-    RecordingUseCases,
+    RecordingUseCases, Recoverability,
 };
 
 /// Commands that may wait for the worker; the UI disables controls while one
@@ -95,11 +95,11 @@ pub enum Outcome {
     Discarded(Option<ApplicationError>),
     /// The countdown was stopped; nothing was recorded.
     NotStarted,
-    /// Nothing was published. `kept_partial` tells whether a temporary file
-    /// with the audio so far stays in the output directory.
+    /// Nothing was published. `recoverability` tells what is left in the
+    /// output directory; `None` when it failed before anything was recorded.
     Failed {
         error: ApplicationError,
-        kept_partial: bool,
+        recoverability: Option<Recoverability>,
     },
     /// A pause or resume failed, but the recording continues.
     CommandFailed(ApplicationError),
@@ -330,7 +330,7 @@ impl Worker {
             }
             Err(error) => self.finish(Outcome::Failed {
                 error,
-                kept_partial: false,
+                recoverability: None,
             }),
         }
     }
@@ -374,7 +374,7 @@ impl Worker {
             // The core rolled everything back, including the temporary file.
             Err(error) => self.finish(Outcome::Failed {
                 error,
-                kept_partial: false,
+                recoverability: None,
             }),
         }
     }
@@ -492,12 +492,17 @@ impl Worker {
     fn conclude(&mut self, result: Result<RecordingState, ApplicationError>) {
         let mut location = None;
         let mut loss = None;
+        let mut recoverability = Recoverability::Unknown;
         for event in self.events.take() {
             match event {
                 RecordingEvent::Completed { artifact, .. } => {
                     location = Some(artifact.location().to_owned());
                 }
                 RecordingEvent::AudioLost { loss: lost, .. } => loss = Some(lost),
+                RecordingEvent::Failed {
+                    recoverability: left,
+                    ..
+                } => recoverability = left,
                 _ => {}
             }
         }
@@ -507,11 +512,11 @@ impl Worker {
                 error: storage_failed(PortError::Failed(
                     "the recording ended without a published file".into(),
                 )),
-                kept_partial: true,
+                recoverability: Some(recoverability),
             },
             (Err(error), _) => Outcome::Failed {
                 error,
-                kept_partial: true,
+                recoverability: Some(recoverability),
             },
         };
         self.finish(outcome);

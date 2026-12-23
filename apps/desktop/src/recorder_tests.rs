@@ -235,6 +235,7 @@ fn discard_removes_the_recording_and_claims_no_file() {
 #[test]
 fn a_lost_microphone_ends_the_recording_with_a_failure() {
     let mut setup = Setup::new();
+    setup.faults.add("storage.begin.written");
     setup.start(false);
     setup.wait_phase(Phase::Recording);
     if let Some(control) = setup.capture.lock().unwrap().as_ref() {
@@ -243,7 +244,7 @@ fn a_lost_microphone_ends_the_recording_with_a_failure() {
     match setup.outcome() {
         Outcome::Failed {
             error: ApplicationError::SourceLost { .. },
-            kept_partial: true,
+            recoverability: Some(Recoverability::Possible),
         } => {}
         other => panic!("unexpected {other:?}"),
     }
@@ -253,18 +254,26 @@ fn a_lost_microphone_ends_the_recording_with_a_failure() {
 
 #[test]
 fn a_crashed_pipeline_ends_the_recording_without_a_command() {
-    let mut setup = Setup::new();
-    setup.faults.add("media.start.crash");
-    setup.faults.add("media.drain");
-    setup.start(false);
-    assert!(matches!(
-        setup.outcome(),
-        Outcome::Failed {
-            kept_partial: true,
-            ..
+    for (fault, expected) in [
+        ("storage.begin.written", Recoverability::Possible),
+        ("none", Recoverability::Nothing),
+        ("storage.keep", Recoverability::Unknown),
+    ] {
+        let mut setup = Setup::new();
+        for fault in ["media.start.crash", "media.drain", fault] {
+            setup.faults.add(fault);
         }
-    ));
-    setup.recorder.finish();
+        setup.start(false);
+        match setup.outcome() {
+            Outcome::Failed {
+                recoverability: Some(actual),
+                ..
+            } => assert_eq!(actual, expected, "{fault}"),
+            other => panic!("{fault}: unexpected {other:?}"),
+        }
+        assert!(!setup.called("storage.publish"));
+        setup.recorder.finish();
+    }
 }
 
 #[test]
@@ -280,7 +289,7 @@ fn failures_before_capture_keep_nothing() {
         setup.start(false);
         match setup.outcome() {
             Outcome::Failed {
-                kept_partial: false,
+                recoverability: None,
                 ..
             } => {}
             other => panic!("{fault}: unexpected {other:?}"),

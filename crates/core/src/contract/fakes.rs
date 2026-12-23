@@ -6,12 +6,14 @@
 //! shared [`Log`] and fails a call whose name was added to [`Faults`].
 //!
 //! Call names are `<port>.<method>`, for example `storage.publish`,
-//! `media.close`, or `microphone.stop`. Two further fault names change
+//! `media.close`, or `microphone.stop`. Further fault names change
 //! behaviour without failing a call: `media.prepare.mismatch` makes the media
 //! fake return sinks for a different configuration, and `media.close.foreign`
 //! makes it return a [`ClosedOutput`] for a target it was not prepared with.
 //! `media.start.crash` makes it start and then release its streams, like a
 //! pipeline that fails while recording; combine it with `media.drain`.
+//! `storage.begin.written` makes candidates hold data from the start, in place
+//! of a media writer.
 //! The settings fake fails `settings.save` with
 //! [`SettingsError::WriteFailed`] instead of a [`PortError`].
 
@@ -32,7 +34,9 @@ use super::storage::StorageSubject;
 use crate::data_plane::{
     AudioSink, MediaStreams, Received, StreamCapacities, VideoSink, media_inputs,
 };
-use crate::domain::{RecordingArtifact, RecordingConfiguration, RecordingId, RecordingMode};
+use crate::domain::{
+    RecordingArtifact, RecordingConfiguration, RecordingId, RecordingMode, Recoverability,
+};
 use crate::ports::RecordingSettingsPort;
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
@@ -221,7 +225,12 @@ impl RecordingStoragePort for FakeStorage {
         let session = StorageSessionId::new(format!("fake-storage-{}", state.next))?;
         let target = OutputTarget::new(PathBuf::from(format!("fake-storage/{stem}.part")))?;
         state.active.insert(session.clone(), target.clone());
-        state.candidates.insert(target.clone(), Vec::new());
+        let content = if self.faults.is_set("storage.begin.written") {
+            b"media".to_vec()
+        } else {
+            Vec::new()
+        };
+        state.candidates.insert(target.clone(), content);
         Ok(StorageReservation { session, target })
     }
 
@@ -255,6 +264,20 @@ impl RecordingStoragePort for FakeStorage {
             .insert(artifact.location().to_owned(), bytes);
         state.active.remove(session);
         Ok(artifact)
+    }
+
+    fn keep(&mut self, session: &StorageSessionId) -> Result<Recoverability, PortError> {
+        let checked = self.faults.check(&self.log, "storage.keep");
+        let mut state = lock(&self.state);
+        let target = state
+            .active
+            .remove(session)
+            .ok_or_else(|| PortError::InvalidInput("unknown storage session".into()))?;
+        checked?;
+        Ok(match state.candidates.get(&target) {
+            Some(bytes) if !bytes.is_empty() => Recoverability::Possible,
+            _ => Recoverability::Nothing,
+        })
     }
 
     fn abort(&mut self, session: &StorageSessionId) -> Result<(), PortError> {
@@ -617,6 +640,13 @@ impl<S: FakeFeed> FakeCaptureControl<S> {
         for (_, sink) in active {
             sink.lose();
         }
+    }
+
+    /// Lets a test deliver its own media: runs `deliver` with the sink of the
+    /// first active session, or returns `None` when nothing is captured.
+    pub fn with_sink<R>(&self, deliver: impl FnOnce(&mut S) -> R) -> Option<R> {
+        let mut state = lock(&self.state);
+        state.active.first_mut().map(|(_, sink)| deliver(sink))
     }
 
     /// Returns the active capture sessions.

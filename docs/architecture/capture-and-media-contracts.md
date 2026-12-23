@@ -102,6 +102,7 @@ On drain it accounts for both marked gaps (`AudioPacket::gap_before`) and the tr
 - `RecordingStoragePort::begin` returns `StorageReservation { session: StorageSessionId, target: OutputTarget }`. The core forwards the target unchanged to `MediaPipelinePort::prepare`; the composition root never asks storage for paths.
 - `MediaPipelinePort::close` finalizes the container and returns `ClosedOutput` for its target; the session is released whether or not finalization succeeds. `abort` releases a pipeline without a closed output (cancel/rollback).
 - `RecordingStoragePort::publish(&session, ClosedOutput)` takes the closed output by value; because `ClosedOutput::new` is public, publish-after-close is enforced by contract plus target check, not by the type alone. A closed output for any target other than the session's reservation, or an inactive session, is rejected with `PortError::InvalidInput` before any filesystem call. The core also checks the target before publishing.
+- `RecordingStoragePort::keep(&session)` ends the reservation of a failed recording, leaves the file untouched, and returns its `Recoverability` (ADR-0033). Kept output can be neither published nor aborted.
 - Storage `abort`, media `abort`, and capture `stop` are idempotent; abort after publish never touches the published recording.
 
 ## 8. Backpressure defaults for PoC
