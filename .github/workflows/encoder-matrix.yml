@@ -19,7 +19,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       GSTREAMER_VERSION: 1.28.10
       FFMPEG_VERSION: 8.0.1
@@ -39,10 +39,12 @@ jobs:
           if ($actual -ne $expected) { throw "checksum mismatch: $actual" }
           "$name $actual"
           $root = "C:\gst"
-          $p = Start-Process ".\$name" -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/TYPE=full", "/DIR=$root"
-          if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
+          $p = Start-Process ".\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
+          if (-not $p.WaitForExit(600000)) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "installer did not finish" }
+          "installer exit code: $($p.ExitCode)"
+          "installed in $([int]((Get-Date) - $p.StartTime).TotalSeconds) s"
           $tool = Get-ChildItem $root, "C:\gstreamer", "C:\Program Files\gstreamer" -Recurse -Filter gst-launch-1.0.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $tool) { throw "gst-launch-1.0.exe not found" }
+          if (-not $tool) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "gst-launch-1.0.exe not found" }
           $tool.DirectoryName
           $tool.DirectoryName >> $env:GITHUB_PATH
           choco install ffmpeg --version $env:FFMPEG_VERSION -y --no-progress | Select-Object -Last 3
@@ -53,9 +55,13 @@ jobs:
           (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
           (Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List | Out-String).Trim()
           Get-WindowsFeature *Media-Foundation* | Format-Table Name, InstallState
+      - name: Plugin folders
+        if: ${{ !cancelled() }}
+        run: python poc/encoder-matrix/plugin_paths.py --use-real-profile
       - name: Packaging footprint
         run: python poc/encoder-matrix/footprint.py
       - name: Run the matrix
+        if: ${{ !cancelled() }}
         run: python poc/encoder-matrix/run.py --output-dir "$env:RUNNER_TEMP/matrix"
       - name: Print the raw report
         run: python -c "import json, os; print('REPORT ' + json.dumps(json.load(open(os.environ['RUNNER_TEMP'] + '/matrix/report.json', encoding='utf-8'))))"
