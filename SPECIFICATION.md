@@ -322,7 +322,7 @@ Default output per operating system (decided in ADR-0030):
 - Audio: AAC in MP4/M4A on Windows, Opus in WebM on Linux. [REQ-MEDIA-02]
 - Microphone-only: M4A/AAC on Windows, WebM/Opus on Linux. [REQ-MODE-MIC] [REQ-MEDIA-02]
 
-On Windows the encoders of the operating system are used; Framelet bundles no H.264 or AAC encoder. If they are missing, Framelet records WebM and says so before recording starts. MP4 is written in fragments, so that a crash does not destroy the recording. Pictures with an odd width or height are padded to even sizes, never cropped. *(informative; rules in ADR-0030)*
+On Windows the encoders of the operating system are used; Framelet bundles no H.264 or AAC encoder. If they are missing, Framelet records WebM and says so before recording starts. MP4 is written in fragments, so that a crash does not destroy the recording. Pictures with an odd width or height are padded to even sizes, never cropped. The Windows default is provisional until the patent terms for H.264 and AAC are checked. *(informative; rules in ADR-0030)*
 
 Hardware encoding may be preferred when it is available, supported, and stable. A software encoder fallback is required. Never assume a hardware encoder exists. [REQ-MEDIA-03]
 

@@ -147,10 +147,36 @@ Native files needed per format (system C and C++ libraries excluded):
 | WebM: AV1 (libaom) + Opus | not available: gstaom.dll | — |
 | WebM: AV1 (SVT) + Opus | 31 | 25.1 |
 
+### Third run: interruption and missing encoder
+
+[Workflow run](https://github.com/Danny4927/framelet-recorder/actions/runs/51409291448) at commit ab52eb6 on an AMD EPYC 9V45 96-Core Processor, Windows Server 2025. It repeats the matrix and adds Media Foundation and VP9 to the interruption test. The GStreamer plugin file for Media Foundation is hidden for one recording as MP4 encoder and one as WebM. Speeds: Media Foundation 6.7 / 2.7, VP9 5.6 / 1.9, OpenH264 1.2 / 0.5 times real time.
+
+| Killed after 8 s | Read back | Video frames | Audio frames | Bytes |
+|---|---|---|---|---|
+| openh264enc+mfaacenc.mp4 | False | unreadable | unreadable | 732451 |
+| openh264enc+mfaacenc.mp4-fragmented | True | 199 | 322 | 670739 |
+| openh264enc+opusenc.mkv | True | 224 | 373 | 736969 |
+| vp8enc+opusenc.webm | True | 229 | 381 | 1245668 |
+| audio-only+mfaacenc.mp4 | False | — | unreadable | 65872 |
+| audio-only+mfaacenc.mp4-fragmented | True | — | 367 | 131476 |
+| audio-only+opusenc.webm | True | — | 375 | 124034 |
+| vp9enc+opusenc.webm | True | 213 | 355 | 2165721 |
+| mfh264enc+mfaacenc.mp4 | False | unreadable | unreadable | 1031081 |
+| mfh264enc+mfaacenc.mp4-fragmented | True | 204 | 322 | 939618 |
+
+| Failure | Exit code | Seconds | Message |
+|---|---|---|---|
+| unknown element | 1 | 0.03 | WARNING: erroneous pipeline: no element "framelet_no_such_encoder" |
+| mfh264enc plugin file missing | 1 | 0.829 | WARNING: erroneous pipeline: no element "mfh264enc" |
+| mfh264enc plugin file missing, WebM instead | 0 | 1.663 |  |
+| output folder missing | 4294967295 | 0.035 | ERROR: from element /GstPipeline:pipeline0/GstFileSink:filesink0: Could not open file "<out>/missing/x.mkv" for writing.; system error: No such file or directory; ERROR: pipeline doesn't want to preroll. |
+
 ## Artifacts
+
+[Raw report of the third run](2026-12-23-encoder-matrix/windows-run-3.json).
 
 [Raw report with `ffprobe` output](2026-12-23-encoder-matrix/windows.json). The media files are not committed.
 
 ## Verdict
 
-Pass with deviations: Media Foundation, x264, and SVT-AV1 reject odd picture sizes; OpenH264 is slower than real time; hiding a plugin file was tested on Linux only; the behaviour without Media Foundation (Windows N) was not tested.
+Pass with deviations: Media Foundation, x264, and SVT-AV1 reject odd picture sizes; OpenH264 is slower than real time with full-motion content. Hiding the plugin file is not the same as a Windows N edition without Media Foundation; that was not tested.

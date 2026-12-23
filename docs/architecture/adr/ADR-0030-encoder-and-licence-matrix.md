@@ -15,15 +15,15 @@ Framelet itself has no licence yet (README: "TBD"). That matters for GPL encoder
 
 ## Matrix
 
-Speed: 1080p30, screen-like / full-motion content, 4 virtual CPUs, multiple of real time including the test source. More than 1 is needed for live recording. The two Windows runs landed on different processors, which explains the ranges.
+Speed: 1080p30, screen-like / full-motion content, 4 virtual CPUs, multiple of real time including the test source. More than 1 is needed for live recording. Ranges cover three Windows runs, on different runner machines; the third is given for Media Foundation, OpenH264, and VP9 only.
 
 | Encoder | Linux | Windows | Code licence | Patents and redistribution | Speed Linux | Speed Windows |
 |---|---|---|---|---|---|---|
-| Media Foundation H.264 | — | part of Windows | operating system | Framelet ships no codec. No Microsoft statement found on whether applications need their own licence | — | 4.0–6.0 / 1.6–2.5 |
-| OpenH264 | distribution package | can be bundled | BSD-2-Clause | (licence text read) Cisco covers the H.264 pool fees only for **its own binary**, downloaded separately to the user's device and switchable by the user | 2.4 / 1.2 | **0.7**–1.1 / **0.3–0.4** |
+| Media Foundation H.264 | — | part of Windows | operating system | Framelet ships no codec. No Microsoft statement found on whether applications need their own licence | — | 4.0–6.7 / 1.6–2.7 |
+| OpenH264 | distribution package | can be bundled | BSD-2-Clause | (licence text read) Cisco covers the H.264 pool fees only for **its own binary**, downloaded separately to the user's device and switchable by the user | 2.4 / 1.2 | **0.7**–1.2 / **0.3–0.5** |
 | x264 | distribution package | can be bundled | **GPL-2.0-or-later** (or commercial) | distributing it with Framelet would require a GPL-compatible Framelet; H.264 patents apply | 4.0 / 2.5 | 2.4–3.9 / 1.4–2.2 |
 | VP8 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google in the licence | 3.0 / 1.8 | 3.7–5.2 / 1.5–2.1 |
-| VP9 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google; Sisvel offers a VP9 pool and disputes "royalty-free" (unverified) | 5.0 / 2.2 | 3.3–5.0 / 1.1–1.7 |
+| VP9 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google; Sisvel offers a VP9 pool and disputes "royalty-free" (unverified) | 5.0 / 2.2 | 3.3–5.6 / 1.1–1.9 |
 | AV1 (SVT) | yes | can be bundled | BSD-3-Clause-Clear | AOMedia patent licence; Sisvel also offers an AV1 pool (unverified) | 4.1 / 1.7 | 2.0–3.3 / **0.8**–1.4 |
 | AV1 (libaom) | yes | not in the installer | BSD-2-Clause | as above | 1.9 / **0.3** | — |
 | VA-API, NVENC | not present on the test machine | not present | driver | hardware; not tested | — | — |
@@ -42,12 +42,12 @@ GStreamer core, base, good, and most bad plugins are LGPL and must stay replacea
 
 ### Findings that affect the design
 
-1. **A normal MP4 file is lost when the process dies.** Fragmented MP4, Matroska, and WebM stayed readable, to within about one and a half seconds.
+1. **A normal MP4 file is lost when the process dies.** Fragmented MP4, Matroska, and WebM stayed readable, also with the chosen encoders (Media Foundation, VP9), to within about one and a half seconds.
 2. **Odd window sizes** (1365 × 767) are rejected by x264, SVT-AV1, and Media Foundation. OpenH264 silently cuts one row and column. VP8, VP9, and libaom keep the size.
 3. **OpenH264** and libaom in real-time mode missed the target bitrate on full-motion content by factors of 4 and 14.
 4. **Opus** accepts 48 kHz but not 44.1 or 96 kHz, so resampling is needed.
 5. **VP9 has little reserve** on four slow virtual CPUs with full-motion content (1.1 times real time). VP8 is faster there and is the candidate for a lower-load setting.
-6. A missing encoder is reported before any output file exists, within a third of a second.
+6. A missing encoder is reported before any output file exists, within one second. With the Media Foundation or OpenH264 plugin hidden, WebM recording still works.
 
 ## Decision
 
@@ -77,6 +77,7 @@ GStreamer core, base, good, and most bad plugins are LGPL and must stay replacea
 
 - Which licence Framelet gets.
 - Legal check of H.264 and AAC use through Media Foundation.
+- A run on a Windows N edition without Media Foundation; so far only the plugin file was hidden.
 - The rest of the dependency review: maintenance and advisories for the versions that ship.
 - The same runs on Windows 10 and 11 desktops and on real Linux desktops, including playback of fragmented MP4 and WebM in the players people use.
 
