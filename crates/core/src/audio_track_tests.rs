@@ -166,6 +166,18 @@ fn late_commands_apply_after_the_placed_audio() {
 }
 
 #[test]
+fn a_pause_never_begins_before_the_last_one_ended() {
+    let mut track = track();
+    track.pause(ms(1100)).unwrap();
+    track.resume(ms(1300)).unwrap();
+    track.pause(ms(1250)).unwrap();
+    assert_eq!(
+        track.timeline.open_pause(),
+        Some(MonotonicInstant::from_nanos(1_300_000_000))
+    );
+}
+
+#[test]
 fn audio_during_an_open_pause_moves_the_resume_behind_it() {
     let mut track = track();
     track.pause(ms(1100)).unwrap();

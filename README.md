@@ -62,7 +62,7 @@ TBD. No license is granted until a license file is added.
 
 ## Development workspace
 
-Start the application with `cargo run -p framelet-desktop`. On Linux, building needs the packages in `scripts/install-linux-build-deps.sh`.
+Start the application with `cargo run -p framelet-desktop`. On Linux, building and testing needs the packages in `scripts/install-linux-build-deps.sh`. On Windows it needs GStreamer 1.28.10 (MSVC, with development files) and ffmpeg; `.github/actions/windows-gstreamer/action.yml` shows the installation, including the `PATH` and `PKG_CONFIG_PATH` settings.
 
 Requires Rust 1.92 or newer.
 

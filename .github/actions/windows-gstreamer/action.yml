@@ -11,15 +11,17 @@ runs:
         GSTREAMER_VERSION: 1.28.10
         GSTREAMER_SHA256: 7C43AD886D746267F818E84AEADDAFCA1F7D41099A35EF0762B7BEF181D3DF11
         FFMPEG_VERSION: 8.0.1
-      run: |
+      # Only fixed folders of the verified installer reach the environment
+      # files; no event data or secret is involved.
+      run: | # zizmor: ignore[github-env]
         $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.exe"
         $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
-        Invoke-WebRequest "$base/$name" -OutFile $name
-        $actual = (Get-FileHash $name -Algorithm SHA256).Hash
+        Invoke-WebRequest "$base/$name" -OutFile "$env:RUNNER_TEMP\$name"
+        $actual = (Get-FileHash "$env:RUNNER_TEMP\$name" -Algorithm SHA256).Hash
         if ($actual -ne $env:GSTREAMER_SHA256) { throw "checksum mismatch: $actual" }
         "$name $actual"
         $root = "C:\gst"
-        $p = Start-Process ".\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
+        $p = Start-Process "$env:RUNNER_TEMP\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
         if (-not $p.WaitForExit(600000)) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "installer did not finish" }
         "installer exit code: $($p.ExitCode)"
         "installed in $([int]((Get-Date) - $p.StartTime).TotalSeconds) s"
