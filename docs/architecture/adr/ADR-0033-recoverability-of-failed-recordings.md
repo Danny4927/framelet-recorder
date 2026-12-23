@@ -1,7 +1,7 @@
 # ADR-0033: Say what is left of a failed recording
 
 - **Date:** 23 December 2026
-- **Status:** Proposed
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Amends:** ADR-0021 (one more operation on the storage port)
 - **Related:** ADR-0014, ADR-0017, ADR-0031; REQ-ERR-07, REQ-LIFE-05; roadmap D-3; issue #52
 

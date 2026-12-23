@@ -343,7 +343,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
 | ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
 | ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
-| ADR-0033 | Say what is left of a failed recording | Proposed |
+| ADR-0033 | Say what is left of a failed recording | Accepted |
 
 ## 10. Quality Requirements
 
