@@ -30,12 +30,13 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0025](ADR-0025-serde-pin-and-dependency-advisory-update.md) | Move the serde pin to 1.0.230 and update crates hit by advisories and yanks | Accepted (2026-12-11); amends ADR-0023 decision 5; cargo-vet handling is a recorded deviation (#74) |
 | [ADR-0024](ADR-0024-github-issues-and-proof-of-delivery.md) | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11, maintainer); supersedes the roadmap planning policy and former REQ-PROC-02 wording; amends ADR-0022 decision 3 |
 | [ADR-0026](ADR-0026-audio-loss-discard-and-shared-clock.md) | Audio sample formats, audio-loss outcome, discard, countdown, and one shared clock | Accepted; amends ADR-0005, ADR-0012, ADR-0017, ADR-0020, ADR-0023 |
-| [ADR-0027](ADR-0027-interim-wav-media-pipeline.md) | Interim WAV media pipeline for microphone recordings | Accepted |
+| [ADR-0027](ADR-0027-interim-wav-media-pipeline.md) | Interim WAV media pipeline for microphone recordings | Accepted; ended in the application by ADR-0034 |
 | [ADR-0028](ADR-0028-cpal-microphone-adapter.md) | Production microphone adapter over CPAL | Accepted; supply-chain exceptions approved |
 | [ADR-0029](ADR-0029-folder-dialog-and-videos-folder.md) | Native folder dialog and default videos folder | Accepted; amends ADR-0023 |
 | [ADR-0030](ADR-0030-encoder-and-licence-matrix.md) | Encoder and licence matrix, default output formats | Accepted |
 | [ADR-0031](ADR-0031-provisional-gstreamer-backend.md) | GStreamer as provisional media backend | Accepted (stage 1) |
 | [ADR-0032](ADR-0032-gstreamer-microphone-adapter.md) | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 | [ADR-0033](ADR-0033-recoverability-of-failed-recordings.md) | Say what is left of a failed recording | Accepted; amends ADR-0021 |
+| [ADR-0034](ADR-0034-restart-and-plugin-folder.md) | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.

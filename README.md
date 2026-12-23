@@ -41,7 +41,7 @@ System audio capture is out of scope.
 
 ## Status
 
-**Microphone recording works from the desktop application:** device selection, optional countdown, start, pause, resume, stop, discard, a selectable output folder, and recovery of interrupted recordings. Files are uncompressed WAV for now (interim format, ADR-0027). It has been run on Linux with a virtual microphone; real devices and Windows are not validated yet. Screen, webcam, and picture-in-picture recording are not implemented and are shown as unavailable. No compressed media backend is approved. See the [implementation roadmap](docs/architecture/implementation-roadmap.md).
+**Microphone recording works from the desktop application:** device selection, optional countdown, start, pause, resume, stop, discard, a selectable output folder, and recovery of interrupted recordings. Files are M4A (AAC) on Windows and WebM (Opus) on Linux. It has been run on Linux with a virtual microphone; real devices and Windows are not validated yet. Screen, webcam, and picture-in-picture recording are not implemented and are shown as unavailable. GStreamer is the provisional media backend (ADR-0031). There is no installer yet. See the [implementation roadmap](docs/architecture/implementation-roadmap.md).
 
 ## Documentation
 
@@ -63,6 +63,11 @@ TBD. No license is granted until a license file is added.
 ## Development workspace
 
 Start the application with `cargo run -p framelet-desktop`. On Linux, building and testing needs the packages in `scripts/install-linux-build-deps.sh`. On Windows it needs GStreamer 1.28.10 (MSVC, with development files) and ffmpeg; `.github/actions/windows-gstreamer/action.yml` shows the installation, including the `PATH` and `PKG_CONFIG_PATH` settings.
+
+Framelet also needs GStreamer at run time and uses only the plugins that belong to it (ADR-0034):
+
+- **Linux:** the plugin packages "base" and "good" of the distribution; on Ubuntu `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good`.
+- **Windows:** the `bin` folder of the GStreamer installation in `PATH`. An installer that brings the needed files along is planned (roadmap D-5).
 
 Requires Rust 1.92 or newer.
 

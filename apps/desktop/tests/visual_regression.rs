@@ -74,6 +74,8 @@ fn main_window_states_match_references() -> TestResult {
 }
 
 fn show_loaded_settings(window: &MainWindow) {
+    window.set_media_ready(true);
+    window.set_format_message("Aufnahmen werden als WebM gespeichert.".into());
     window.set_settings_busy(false);
     window.set_microphones_busy(false);
     window.set_microphone_message("".into());

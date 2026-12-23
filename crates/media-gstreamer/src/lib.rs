@@ -7,8 +7,9 @@
 //! may name GStreamer; none of its types crosses the port.
 //!
 //! GStreamer runs only in a process whose environment follows a
-//! [`PluginPolicy`]. [`PluginPolicy::initialize`] checks that and returns the
-//! [`MediaRuntime`] without which no pipeline can be created.
+//! [`PluginPolicy`]. The application gets there with [`prepare_process`].
+//! Initializing checks the environment and returns the [`MediaRuntime`]
+//! without which no pipeline can be created.
 //!
 //! Threading: methods are called by the application worker. `start` spawns one
 //! worker thread per recording that owns the stream; GStreamer encodes and
@@ -18,6 +19,7 @@
 mod format;
 mod pipeline;
 mod plugin_policy;
+mod process;
 mod worker;
 
 use std::collections::HashMap;
@@ -39,6 +41,7 @@ use framelet_core::{RecordingConfiguration, RecordingId, RecordingMode};
 
 pub use format::MicrophoneFormat;
 pub use plugin_policy::{MediaRuntime, PluginPolicy, PolicyError};
+pub use process::{PreparedProcess, ProcessStart, prepare_process};
 
 use pipeline::{AudioPipeline, map_io_error};
 use worker::{Command, Worker};

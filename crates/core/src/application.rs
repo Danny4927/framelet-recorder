@@ -770,7 +770,8 @@ impl RecordingUseCases for RecordingApplication {
     /// media is flushed as far as possible. On any failure, or if a source the
     /// mode needs was lost, the session becomes `Failed`, nothing is
     /// published, and the temporary output is *kept* for recovery discovery
-    /// instead of being aborted; the `Failed` event tells what it holds. Stopping an ended session is a no-op.
+    /// instead of being aborted; the `Failed` event tells what it holds.
+    /// Stopping an ended session is a no-op.
     fn stop(&mut self, id: RecordingId) -> Result<RecordingState, ApplicationError> {
         let index = self.index_of(id)?;
         let current = self.sessions[index].session.state();
