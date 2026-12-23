@@ -83,11 +83,6 @@ impl<W: MediaOutput> WavWriter<W> {
         })
     }
 
-    /// Layout of the file.
-    pub const fn format(&self) -> WavFormat {
-        self.format
-    }
-
     /// Complete sample frames written so far.
     pub fn frames(&self) -> u64 {
         self.data_bytes / u64::from(self.block_align)

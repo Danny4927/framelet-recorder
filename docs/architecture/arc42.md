@@ -4,7 +4,7 @@
 **Date:** 23 December 2026  
 **Status:** Proposed architecture; capture and media technology choices remain subject to PoC gates.
 
-> This document describes the intended MVP architecture. Microphone recording is implemented end to end: device capture through CPAL, an interim WAV pipeline, transactional storage, settings, native folder choice, and the Slint UI (ADR-0026 to ADR-0029). It has been run on Linux with a virtual microphone only; Windows and real devices are not validated. Screen, webcam, and picture-in-picture recording are not implemented; the UI shows them as unavailable. No compressed media backend has been selected. Isolated proofs of concept exist for Wayland frames, CPAL, and GStreamer.
+> This document describes the intended MVP architecture. Microphone recording is implemented end to end: device capture through CPAL, an interim WAV pipeline, transactional storage, settings, native folder choice, and the Slint UI (ADR-0026 to ADR-0029). It has been run on Linux with a virtual microphone only; Windows and real devices are not validated. Screen, webcam, and picture-in-picture recording are not implemented; the UI shows them as unavailable. A GStreamer adapter for compressed microphone recordings exists and is tested with synthetic audio, but the application does not use it yet (ADR-0032). Isolated proofs of concept exist for Wayland frames, CPAL, and GStreamer.
 
 ## 1. Introduction and Goals
 
@@ -64,7 +64,7 @@ External interfaces:
 - X11: separate future adapter with a different security model.
 - Camera/microphone devices: hot-unplug, unsupported formats, and permission changes are expected.
 - Local filesystem: paths and all I/O outcomes are fallible.
-- Native media runtime: GStreamer is the provisional choice (ADR-0031), with a fixed plugin set and one allowed plugin folder. Not part of the application yet.
+- Native media runtime: GStreamer is the provisional choice (ADR-0031), with a fixed plugin set and one allowed plugin folder. Used by `crates/media-gstreamer`, which is not part of the application yet (ADR-0032).
 
 No telemetry, update checks, upload, remote control, or cloud processing is in scope.
 
@@ -99,7 +99,7 @@ Framelet is a single desktop application. The core contains the Recording bounde
 | `crates/capture-audio` | Microphone adapter over CPAL: device list without outputs or loopbacks, format negotiation, real-time-safe callback ring, worker, loss and disconnect detection (ADR-0028) | Core microphone port and data plane, capture-api; `cpal` |
 | Future screen and camera adapters | OS/device capture mechanics and native type translation | Core ports, capture-api |
 | `crates/media-wav` | Interim WAV/RF64 pipeline for the microphone mode (ADR-0027) | Core media port, data plane, and timeline; capture-api |
-| Future compressed media adapter `crates/media-gstreamer` (ADR-0031) | The only crate that may depend on the media backend (`scripts/check-architecture.py`). Encoding, muxing and finalization; consumes the core-owned input streams it creates at prepare | Core media port and data plane, capture-api |
+| `crates/media-gstreamer` | Compressed microphone recordings: AAC in MP4 on Windows, Opus in WebM elsewhere (ADR-0030, ADR-0032). The only crate that may depend on the media backend (`scripts/check-architecture.py`). Not used by the application until D-3 is proven | Core media port and data plane, capture-api |
 | `crates/storage` | Temp output reservation, publication of a closed output, abort, and recovery discovery | Core storage port; core `contract-tests` for its tests only |
 | `crates/settings` | TOML settings file adapter (`TomlSettingsFile`): platform location, schema v1 mapping to core settings types, validated load with typed fallback to defaults, atomic save (ADR-0023); default videos folder (ADR-0029) | Core settings port; `serde`, `toml` (the only crate allowed to use them), `known-folders` on Windows; core `contract-tests` for its tests only |
 | `crates/folder-dialog` | Native folder selection (ADR-0029) | Core directory picker port; `rfd` |
@@ -176,7 +176,7 @@ The initial MVP is one bounded context: **Recording**. Split additional bounded 
 | Wayland capture | Isolated XDG Portal/PipeWire PoC receives CPU-backed frames; real KDE/GNOME tests not run |
 | Microphone capture | Production adapter `crates/capture-audio` (CPAL 0.18.2) passes the capture contract suite with a scripted device and records from a virtual PipeWire microphone. Real devices and Windows not run. The PoC remains for diagnostics |
 | core | Split into `domain` (Recording aggregate, source-requirement and source-loss invariants), `ports` (granular outbound contracts), `data_plane` (bounded sinks/streams with the video-drop and audio-discontinuity policy), `timeline`, and `application` (use cases). The application service orchestrates exclusively through the granular ports with typed `CapabilityFailure` errors and publishes lifecycle events (ADR-0017); capture adapters feed core-owned sinks created by the media pipeline at prepare, the output target flows from the storage reservation to the media pipeline, and publication requires the media pipeline's `ClosedOutput` (ADR-0020, ADR-0021). Shared contract suites and fakes live in `contract` behind the `contract-tests` feature. The settings port returns usable settings plus a typed origin and saves atomically (ADR-0023). The `RecordingSettingsApplication` use case loads settings once and resolves the output location (ADR-0023, C2 composition). Repository/metrics/clock use remain open (roadmap A6) |
-| Media pipeline/compositing/encoding | Interim WAV pipeline `crates/media-wav` for the microphone mode in production. Isolated GStreamer appsrc PoC sends synthetic owned audio/video through VP8/Vorbis and Matroska; bounded producer/worker queue, counted video drops, fatal audio overload, queue metrics, EOS, filesink-error and timeout tests exist; no compressed production adapter, independent playback proof, sustained-load validation, or hardware benchmark evidence |
+| Media pipeline/compositing/encoding | Interim WAV pipeline `crates/media-wav` for the microphone mode in production. Isolated GStreamer appsrc PoC sends synthetic owned audio/video through VP8/Vorbis and Matroska; bounded producer/worker queue, counted video drops, fatal audio overload, queue metrics, EOS, filesink-error and timeout tests exist; `crates/media-gstreamer` encodes microphone recordings but is not connected to the application; no independent playback proof, sustained-load validation, or hardware benchmark evidence |
 | Storage/recovery | `framelet-storage` adapter implements exclusive temp reservation, no-replace atomic publication where hard links are supported, abort, and non-destructive orphan discovery. All filesystem calls pass through a crate-private `FileOperations` seam used for adapter-level fault-injection tests (ADR-0014); real NTFS/ext4/btrfs fault runs remain open. Reservations carry the output target for the media pipeline; publication requires the matching `ClosedOutput`; abort is idempotent (ADR-0021). The adapter passes the shared storage contract suites (`crates/storage/tests/contract.rs`). Desktop composition uses the resolved output location (stored directory, else platform default) only for orphan scans on workers, constructing the adapter per scan; the scan still calls the concrete adapter instead of a port (arc42 §11). No production media writer or native directory picker yet |
 | Settings | `framelet-settings` adapter stores `settings.toml` (schema v1) at the platform location, rejects malformed, unknown-version, and out-of-range files with typed errors while returning defaults and leaving the file untouched, and saves through temp file + rename with fault-injection tests at every step (ADR-0023, Accepted). It passes the shared settings contract suite (`crates/settings/tests/contract.rs`). Constructed in `apps/desktop/src/main.rs` (an unresolvable location injects a private fallback port that loads defaults with `LocationUnavailable`); load runs on a startup worker, every settings error is shown in the SPEICHERORT box with line and file path, and the stored output directory feeds the recovery scan only. Saving is not wired until the native directory dialog exists |
 | Platform packaging | Not implemented |
@@ -341,6 +341,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0029 | Native folder dialog and default videos folder | Accepted |
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
 | ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
+| ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 
 ## 10. Quality Requirements
 
@@ -415,6 +416,7 @@ Implementation sequencing and phase exit criteria are defined in [Implementation
 | Pause segment | Half-open monotonic interval `[start, end)` excluded from presentation time |
 | PTS (presentation timestamp) | Active nanoseconds since T0 with all pause segments removed |
 | Discontinuity | Pause-excluded gap between consecutive samples of a stream that exceeds the configured threshold |
+| Audio track | The one unbroken run of sample frames of a recording; decides silence and overlap for every captured block |
 | Port | Application-owned interface for an external capability |
 | Contract suite | Adapter-agnostic test functions that fakes and real adapters of one port must both pass |
 | Closed output | Media pipeline's proof that the writer for an output target has closed; required to publish |

@@ -10,8 +10,6 @@
 //! muxing, playback, clock synchronization and failure gates are measured.
 
 mod media_queue;
-#[cfg(test)]
-mod plugin_policy;
 
 #[cfg(test)]
 mod validation;
