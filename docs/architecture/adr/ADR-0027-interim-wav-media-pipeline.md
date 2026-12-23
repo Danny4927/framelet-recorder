@@ -11,7 +11,7 @@ Phase C proves the whole path from device to published file before the compresse
 ## Decision
 
 1. `crates/media-wav` implements `MediaPipelinePort` for the microphone mode only and rejects every other configuration with `Unsupported`. It has no third-party dependency.
-2. The device's sample format is written unchanged. The UI and the documentation call WAV an interim format; SPECIFICATION.md §6.3 (AAC in MP4/M4A) stays the target.
+2. The device's sample format is written unchanged. The UI and the documentation call WAV an interim format; SPECIFICATION.md §6.3 stays the target (since ADR-0030: AAC in M4A on Windows, Opus in WebM on Linux).
 3. One worker thread per recording owns the stream and the file. Commands travel on a bounded channel separate from audio.
 4. Audio is placed by the core's `RecordingTimeline`. Paused audio is cut to the sample; marked loss becomes silence of the same length; an unmarked gap of more than one second fails with `PipelineOverrun` instead of hiding it. Differences up to 5 ms are treated as timestamp jitter.
 5. The header is refreshed every five seconds, so a recording interrupted by a crash is a playable WAV file up to that point. The publication step is unchanged.
@@ -25,7 +25,7 @@ Phase C proves the whole path from device to published file before the compresse
 
 ## Consequences
 
-Files are large (about 23 MB per minute for 48 kHz stereo `f32`). For more than two channels the plain header does not name a speaker layout. The crate is removed or kept as a diagnostic option when Phase D delivers M4A.
+Files are large (about 23 MB per minute for 48 kHz stereo `f32`). For more than two channels the plain header does not name a speaker layout. The crate is removed or kept as a diagnostic option when Phase D delivers the target formats.
 
 ## Validation
 

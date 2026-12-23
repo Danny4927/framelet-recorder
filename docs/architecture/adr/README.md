@@ -33,5 +33,6 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0027](ADR-0027-interim-wav-media-pipeline.md) | Interim WAV media pipeline for microphone recordings | Accepted |
 | [ADR-0028](ADR-0028-cpal-microphone-adapter.md) | Production microphone adapter over CPAL | Accepted; supply-chain exceptions approved |
 | [ADR-0029](ADR-0029-folder-dialog-and-videos-folder.md) | Native folder dialog and default videos folder | Accepted; amends ADR-0023 |
+| [ADR-0030](ADR-0030-encoder-and-licence-matrix.md) | Encoder and licence matrix, default output formats | Accepted |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.
