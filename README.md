@@ -41,7 +41,7 @@ System audio capture is out of scope.
 
 ## Status
 
-The repository contains the product and engineering specification, the Recording core/use cases and ports, safe media data contracts, a bounded worker-level audio block queue, and isolated Wayland, CPAL microphone, and GStreamer media proof-of-concepts. The GStreamer PoC currently demonstrates synthetic dual-stream appsrc wiring and EOS-driven Matroska finalization only. CPAL and GStreamer remain outside the production workspace. No production media backend is approved; independent playback, bounded overload behavior, A/V drift/performance measurements, security review, and clean-machine packaging validation remain open. The `framelet-storage` crate provides transactional filesystem operations (exclusive temporary output, no-replace publication, abort, and orphan discovery). The desktop shell validates the default output directory and exposes a non-destructive orphan scan; native folder selection and production media wiring remain open. Recording controls remain disabled until a production media backend is approved.
+**Microphone recording works from the desktop application:** device selection, optional countdown, start, pause, resume, stop, discard, a selectable output folder, and recovery of interrupted recordings. Files are uncompressed WAV for now (interim format, ADR-0027). It has been run on Linux with a virtual microphone; real devices and Windows are not validated yet. Screen, webcam, and picture-in-picture recording are not implemented and are shown as unavailable. No compressed media backend is approved. See the [implementation roadmap](docs/architecture/implementation-roadmap.md).
 
 ## Documentation
 
@@ -62,9 +62,9 @@ TBD. No license is granted until a license file is added.
 
 ## Development workspace
 
-The Rust workspace and Slint desktop shell provide the current development foundation. Real media capture, encoding and storage finalization have not been integrated into the production application.
+Start the application with `cargo run -p framelet-desktop`. On Linux, building needs the packages in `scripts/install-linux-build-deps.sh`.
 
-Requires Rust 1.92 or newer and the native dependencies documented for the applicable PoC.
+Requires Rust 1.92 or newer.
 
 ```bash
 cargo build --workspace

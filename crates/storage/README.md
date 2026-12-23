@@ -22,6 +22,15 @@ or container.
 
 Filesystems without hard-link support fail closed. There is no non-atomic fallback.
 
+## Names, links, and permissions
+
+The output directory must be absolute without `..`. Final names are
+`recording-<id>-<n>.<extension>`; an occupied name, including a dangling symbolic
+link, is skipped. The extension is a validated `RecordingFileExtension`. On Unix the
+candidate is created with mode `0600`, which the published file keeps. On Windows it
+inherits the folder's access list. A symbolic link in place of the candidate is
+rejected on publication.
+
 ## Recovery
 
 The adapter reports `.framelet-pending-*.part` files left by interrupted processes.
@@ -32,8 +41,8 @@ until a production media-container format and its validation contract are select
 
 All filesystem calls go through the private `FileOperations` seam (`src/fs_ops.rs`);
 tests inject faults through `src/fault.rs`. `close` performs each file's single `sync_all` and then drops the handle,
-so sync and close errors surface. `StorageFull` maps to `PortError::StorageExhausted`; other kinds
-map to `PortError::Failed`.
+so sync and close errors surface. `StorageFull` maps to `PortError::StorageExhausted`, a missing
+permission to `PermissionDenied`, and other I/O kinds to `StorageFailed`.
 
 | Failure | Outcome |
 | --- | --- |
@@ -62,5 +71,6 @@ enabled only in `[dev-dependencies]`.
 - Hosted CI does not replace real-filesystem (NTFS, ext4, btrfs), genuine
   disk-full, or power-loss validation. Injected failures are covered at the
   adapter level only (see [Failure handling](#failure-handling)).
-- The desktop composition root is not wired to this adapter yet; the media backend
-  decision and later composition phase must provide a compatible pipeline.
+- A crash of the process at any publication step leaves the recording recoverable
+  (`crash_at_any_publication_step_leaves_recoverable_media`); a power loss is a
+  different case, see arc42 §8.
