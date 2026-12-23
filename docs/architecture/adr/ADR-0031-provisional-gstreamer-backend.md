@@ -64,7 +64,7 @@ GStreamer reads its folders from environment variables only, before it starts. C
 2. Before `gst::init`, the adapter checks that exactly these settings are present. Otherwise it reports a typed error and GStreamer never runs.
 3. After `gst::init`, it checks that every registered plugin comes from that folder.
 
-`poc/media-gstreamer/src/plugin_policy.rs` implements and tests this, including a planted plugin, an added search path, a foreign cache, and a missing element. Which process this is, the restarted application or a separate media process, is decided in D-2. A separate process would also protect the application from a crash in a codec.
+`poc/media-gstreamer/src/plugin_policy.rs` implements and tests this as a prototype; production code does not enforce it until D-2 moves it into `crates/media-gstreamer`. The Rust tests run on Linux; on Windows the same settings were checked with `poc/encoder-matrix/plugin_paths.py`. The tests include a planted plugin, an added search path, a foreign cache, and a missing element. Which process this is, the restarted application or a separate media process, is decided in D-2. A separate process would also protect the application from a crash in a codec.
 
 Limits: the installation folder must be writable by administrators only, which D-5 has to prove. Someone who can already change the program or its environment is not stopped.
 

@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 45
     env:
       GSTREAMER_VERSION: 1.28.10
+      GSTREAMER_SHA256: 7C43AD886D746267F818E84AEADDAFCA1F7D41099A35EF0762B7BEF181D3DF11
       FFMPEG_VERSION: 8.0.1
       PYTHONUTF8: "1"
     steps:
@@ -34,9 +35,8 @@ jobs:
           $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.exe"
           $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
           Invoke-WebRequest "$base/$name" -OutFile $name
-          $expected = ((Invoke-WebRequest "$base/$name.sha256sum").ToString() -split '\s+')[0]
           $actual = (Get-FileHash $name -Algorithm SHA256).Hash
-          if ($actual -ne $expected) { throw "checksum mismatch: $actual" }
+          if ($actual -ne $env:GSTREAMER_SHA256) { throw "checksum mismatch: $actual" }
           "$name $actual"
           $root = "C:\gst"
           $p = Start-Process ".\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
