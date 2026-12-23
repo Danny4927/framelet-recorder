@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install the native build dependencies for Slint, PipeWire, ALSA and GStreamer
+# Install the native build dependencies for Slint, PipeWire, ALSA and GStreamer,
+# and ffmpeg, which the media tests use to inspect recordings,
 # on Debian/Ubuntu. Single source for CI (.github/actions/linux-build-deps) and
 # for Claude Code cloud-session setup. Must run as root or with sudo.
 set -euo pipefail
@@ -10,6 +11,7 @@ packages=(
   libpipewire-0.3-dev libasound2-dev
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+  ffmpeg
 )
 
 sudo_cmd=()

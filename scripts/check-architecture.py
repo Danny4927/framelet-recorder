@@ -20,7 +20,8 @@ FORBIDDEN_CORE_REFERENCES = (
 SERIALIZATION_DEPENDENCIES = frozenset({"serde", "serde_core", "serde_derive", "toml"})
 SERIALIZATION_ADAPTER = ROOT / "crates/settings/Cargo.toml"
 # The media backend is confined to one adapter crate (ADR-0018, ADR-0031). The
-# isolated evaluation is outside the production workspace.
+# isolated evaluation is outside the production workspace. The list names known
+# packages: extend it when a new codec, muxer, or backend crate appears.
 MEDIA_BACKEND_DEPENDENCY = re.compile(
     r"^(gstreamer|gst-plugin|glib|gobject-sys|gio|ffmpeg|rsmpeg|rusty_ffmpeg|libav"
     r"|x264|openh264|fdk-aac|vpx|libvpx|opus|audiopus|rav1e|svt-av1|webm|mp4)([-_].+)?$"

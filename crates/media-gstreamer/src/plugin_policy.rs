@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Where GStreamer may load plugins from (REQ-SEC-03, ADR-0031).
 //!
 //! By default GStreamer also scans a folder in the user's home directory and
@@ -16,6 +17,8 @@ use std::{
 };
 
 use gstreamer as gst;
+
+use crate::format::MicrophoneFormat;
 
 const SYSTEM_PATH: &str = "GST_PLUGIN_SYSTEM_PATH_1_0";
 const REGISTRY: &str = "GST_REGISTRY_1_0";
@@ -61,7 +64,9 @@ impl std::error::Error for PolicyError {}
 /// responsible for that. The cache must be a new file for every start.
 #[derive(Debug, Clone)]
 pub struct PluginPolicy {
+    /// Installation folder of the GStreamer plugins.
     pub plugin_folder: PathBuf,
+    /// Plugin cache of this start; must not exist yet.
     pub registry_file: PathBuf,
 }
 
@@ -76,6 +81,9 @@ impl PluginPolicy {
     }
 
     /// Checks that exactly the settings made by [`Self::apply`] are present.
+    ///
+    /// # Errors
+    /// Returns [`PolicyError::Environment`] for the first difference.
     pub fn check_environment(
         &self,
         variables: impl IntoIterator<Item = (OsString, OsString)>,
@@ -103,7 +111,11 @@ impl PluginPolicy {
     }
 
     /// Initializes GStreamer only under this policy and checks the result.
-    pub fn initialize(&self, required_elements: &[&str]) -> Result<(), PolicyError> {
+    ///
+    /// # Errors
+    /// Returns a [`PolicyError`] when the environment differs, a plugin came
+    /// from elsewhere, or an element is missing.
+    pub fn initialize(&self) -> Result<MediaRuntime, PolicyError> {
         self.check_environment(std::env::vars_os())?;
         gst::init().map_err(|error| PolicyError::Initialization(error.to_string()))?;
         for path in registered_plugin_files() {
@@ -111,17 +123,30 @@ impl PluginPolicy {
                 return Err(PolicyError::ForeignPlugin(path));
             }
         }
-        for name in required_elements {
-            if gst::ElementFactory::find(name).is_none() {
-                return Err(PolicyError::MissingElement((*name).to_owned()));
-            }
-        }
-        Ok(())
+        MicrophoneFormat::installed()
+            .map(|microphone| MediaRuntime { microphone })
+            .map_err(|name| PolicyError::MissingElement(name.to_owned()))
+    }
+}
+
+/// Proof that GStreamer runs under a [`PluginPolicy`] with a usable format.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MediaRuntime {
+    microphone: MicrophoneFormat,
+}
+
+impl MediaRuntime {
+    /// Format of microphone recordings on this system. On Windows, WebM means
+    /// that the system's AAC encoder is missing; the user has to be told
+    /// before recording (ADR-0030).
+    #[must_use]
+    pub const fn microphone_format(self) -> MicrophoneFormat {
+        self.microphone
     }
 }
 
 /// Files of all registered plugins; built-in plugins have no file.
-pub fn registered_plugin_files() -> Vec<PathBuf> {
+fn registered_plugin_files() -> Vec<PathBuf> {
     gst::Registry::get()
         .plugins()
         .iter()
@@ -152,7 +177,6 @@ mod tests {
     use std::fs;
 
     const CHILD: &str = "plugin_policy::tests::child_process";
-    const REQUIRED: [&str; 4] = ["appsrc", "vp8enc", "matroskamux", "filesink"];
 
     fn policy() -> PluginPolicy {
         PluginPolicy {
@@ -218,8 +242,8 @@ mod tests {
                 plugin_folder: folder.into(),
                 registry_file: std::env::var_os("FRAMELET_TEST_REGISTRY").unwrap().into(),
             };
-            match policy.initialize(&REQUIRED) {
-                Ok(()) => println!("policy accepted"),
+            match policy.initialize() {
+                Ok(_) => println!("policy accepted"),
                 Err(error) => println!("policy refused: {error}"),
             }
             if policy.check_environment(std::env::vars_os()).is_err() {
@@ -293,6 +317,9 @@ mod tests {
             command
         }
 
+        // Windows has no per-process setting for the user's plugin folder;
+        // `poc/encoder-matrix/plugin_paths.py` covers it there.
+        #[cfg(target_os = "linux")]
         fn loads_planted_plugin(&self, output: &str) -> bool {
             output.contains(&*self.planted.to_string_lossy())
         }
@@ -308,6 +335,7 @@ mod tests {
         String::from_utf8_lossy(&done.stdout).into_owned()
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_plugin_in_the_home_directory_is_never_registered() {
         let sandbox = sandbox("home");
@@ -336,6 +364,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_cache_from_an_unguarded_start_does_not_bring_the_plugin_back() {
         let sandbox = sandbox("cache");

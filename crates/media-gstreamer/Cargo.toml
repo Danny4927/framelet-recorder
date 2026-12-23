@@ -1,0 +1,20 @@
+[package]
+name = "framelet-media-gstreamer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+framelet-core = { path = "../core", version = "0.1.0" }
+framelet-capture-api = { path = "../capture-api", version = "0.1.0" }
+# The only crate that may name GStreamer (ADR-0031).
+gstreamer = "=0.25.4"
+gstreamer-app = "=0.25.2"
+
+[dev-dependencies]
+# Same crate, plus the shared port contract suites (ADR-0021).
+framelet-core = { path = "../core", version = "0.1.0", features = ["contract-tests"] }
+
+[lints]
+workspace = true

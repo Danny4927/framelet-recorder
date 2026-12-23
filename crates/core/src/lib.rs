@@ -4,13 +4,15 @@
 //! [`domain`] holds the aggregate and its invariants, [`settings`] the
 //! recording settings value objects and their load/save outcomes, [`ports`] the
 //! application-owned outbound contracts, [`data_plane`] the bounded media
-//! sinks that connect capture adapters to the media pipeline, and
+//! sinks that connect capture adapters to the media pipeline,
+//! [`audio_track`] the placement of captured audio on one track, and
 //! [`application`] the use cases that coordinate the aggregate through those
 //! ports. With the `contract-tests` feature (or in this crate's own tests),
 //! [`contract`] provides shared port contract suites and the fakes that pass
 //! them.
 
 pub mod application;
+pub mod audio_track;
 pub mod countdown;
 pub mod data_plane;
 pub mod domain;

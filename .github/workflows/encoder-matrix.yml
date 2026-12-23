@@ -7,6 +7,7 @@ on:
     paths:
       - poc/encoder-matrix/**
       - .github/workflows/encoder-matrix.yml
+      - .github/actions/windows-gstreamer/**
   workflow_dispatch:
 
 permissions:
@@ -21,34 +22,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      GSTREAMER_VERSION: 1.28.10
-      GSTREAMER_SHA256: 7C43AD886D746267F818E84AEADDAFCA1F7D41099A35EF0762B7BEF181D3DF11
-      FFMPEG_VERSION: 8.0.1
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Install GStreamer and ffmpeg
-        shell: pwsh
-        run: |
-          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.exe"
-          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
-          Invoke-WebRequest "$base/$name" -OutFile $name
-          $actual = (Get-FileHash $name -Algorithm SHA256).Hash
-          if ($actual -ne $env:GSTREAMER_SHA256) { throw "checksum mismatch: $actual" }
-          "$name $actual"
-          $root = "C:\gst"
-          $p = Start-Process ".\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
-          if (-not $p.WaitForExit(600000)) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "installer did not finish" }
-          "installer exit code: $($p.ExitCode)"
-          "installed in $([int]((Get-Date) - $p.StartTime).TotalSeconds) s"
-          $tool = Get-ChildItem $root, "C:\gstreamer", "C:\Program Files\gstreamer" -Recurse -Filter gst-launch-1.0.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $tool) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "gst-launch-1.0.exe not found" }
-          $tool.DirectoryName
-          $tool.DirectoryName >> $env:GITHUB_PATH
-          choco install ffmpeg --version $env:FFMPEG_VERSION -y --no-progress | Select-Object -Last 3
-          if ($LASTEXITCODE -ne 0) { choco search ffmpeg --exact --all-versions | Select-Object -First 8; throw "ffmpeg install failed" }
+      - uses: ./.github/actions/windows-gstreamer
       - name: Describe the system
         shell: pwsh
         run: |
