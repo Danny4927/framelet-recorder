@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)] // test helpers
 //! Runs the shared `RecordingStoragePort` contract suites (ADR-0021) against
 //! `FileSystemRecordingStorage` in a fresh temporary directory per subject.
 //!

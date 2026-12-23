@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)] // test helpers
 //! Runs the shared `MediaPipelinePort` contract suites (ADR-0021) and
 //! file-level checks against `WavMediaPipeline` with real files.
 

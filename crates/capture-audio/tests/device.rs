@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)] // test helpers
 //! Opt-in check against the audio devices of this machine.
 //!
 //! Records two seconds from a microphone, so it runs only on request:

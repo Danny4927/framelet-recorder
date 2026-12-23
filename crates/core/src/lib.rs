@@ -20,6 +20,8 @@ pub mod settings_application;
 pub mod timeline;
 
 #[cfg(any(test, feature = "contract-tests"))]
+// Test support only: a contract suite reports a violation by panicking.
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 pub mod contract;
 
 pub use application::*;
