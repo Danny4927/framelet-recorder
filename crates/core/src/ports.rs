@@ -12,7 +12,9 @@ use std::time::Duration;
 use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind};
 
 use crate::data_plane::{AudioSink, DataPlaneError, MediaSinks, VideoSink};
-use crate::{AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability};
+use crate::{
+    AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability, VideoLoss,
+};
 
 pub use crate::settings::{LoadedSettings, RecordingSettings, SettingsError, SettingsOrigin};
 
@@ -510,6 +512,14 @@ pub enum RecordingEvent {
         recording_id: RecordingId,
         /// Total loss of the session.
         loss: AudioLoss,
+    },
+    /// Video frames were discarded during capture. Published like
+    /// [`Self::AudioLost`]; a completed recording is then degraded.
+    VideoLost {
+        /// Identity of the affected session.
+        recording_id: RecordingId,
+        /// Total loss of the session.
+        loss: VideoLoss,
     },
     /// The recording was cancelled or discarded.
     Cancelled {

@@ -10,7 +10,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, Stdio};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use framelet_capture_api::{AudioBlock, SourceId};
@@ -28,14 +28,14 @@ use gstreamer as gst;
 
 use super::*;
 
-const ID: RecordingId = RecordingId::new(1);
+pub(crate) const ID: RecordingId = RecordingId::new(1);
 const BLOCK: Duration = Duration::from_millis(10);
 
 /// A new folder that is removed on drop.
-struct Folder(PathBuf);
+pub(crate) struct Folder(pub PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
             "framelet-media-failure-{}-{}",
@@ -54,29 +54,29 @@ impl Drop for Folder {
     }
 }
 
-fn files(folder: &Path) -> Vec<PathBuf> {
+pub(crate) fn files(folder: &Path) -> Vec<PathBuf> {
     fs::read_dir(folder)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect()
 }
 
-fn format() -> MicrophoneFormat {
+pub(crate) fn format() -> MicrophoneFormat {
     gst::init().unwrap();
     MicrophoneFormat::installed().unwrap()
 }
 
 /// A microphone recording into `folder`, driven like the desktop does.
-struct Take {
-    application: RecordingApplication,
+pub(crate) struct Take {
+    pub application: RecordingApplication,
     events: FakeEvents,
-    microphone: FakeCaptureControl<AudioSink>,
-    clock: FakeClock,
+    pub microphone: FakeCaptureControl<AudioSink>,
+    pub clock: FakeClock,
     folder: PathBuf,
 }
 
 impl Take {
-    fn start(folder: &Path, encoding: &'static str) -> Self {
+    pub fn start(folder: &Path, encoding: &'static str) -> Self {
         gst::init().unwrap();
         let clock = FakeClock::default();
         let events = FakeEvents::new(Log::default());
@@ -122,7 +122,7 @@ impl Take {
 
     /// Sends noise-like audio of this length; returns false as soon as the
     /// pipeline takes no more.
-    fn play(&mut self, length: Duration) -> bool {
+    pub fn play(&mut self, length: Duration) -> bool {
         let end = self.clock.now() + length;
         let mut noise = 1_u32;
         while self.clock.now() < end {
@@ -169,7 +169,7 @@ impl Take {
 
     /// Asserts that `error` ended the recording without success and returns
     /// the kept file with what was reported about it.
-    fn assert_failed(&self, error: &ApplicationError) -> (PathBuf, Recoverability) {
+    pub fn assert_failed(&self, error: &ApplicationError) -> (PathBuf, Recoverability) {
         match error {
             ApplicationError::CapabilityFailed { failure, .. } => {
                 assert_eq!(failure.capability, RecordingCapability::MediaPipeline);
@@ -203,7 +203,7 @@ fn assert_only_a_candidate(folder: &Path) -> PathBuf {
 }
 
 /// Decoded length in seconds; errors about the missing end are expected.
-fn playable_seconds(file: &Path) -> f64 {
+pub(crate) fn playable_seconds(file: &Path) -> f64 {
     let done = Process::new("ffmpeg")
         .args(["-v", "quiet", "-i"])
         .arg(file)

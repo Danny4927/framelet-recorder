@@ -182,6 +182,14 @@ pub struct AudioLoss {
     pub discontinuities: u64,
 }
 
+/// Video that was captured but discarded because the computer could not keep
+/// up (value object). A completed session with a video loss is *degraded*.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VideoLoss {
+    /// Discarded frames of all video sources together.
+    pub dropped_frames: u64,
+}
+
 /// A finalized recording output descriptor owned by the application.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecordingArtifact {
@@ -212,6 +220,7 @@ pub struct RecordingSession {
     artifact: Option<RecordingArtifact>,
     lost_sources: Vec<SourceKind>,
     audio_loss: Option<AudioLoss>,
+    video_loss: Option<VideoLoss>,
 }
 
 impl RecordingSession {
@@ -225,6 +234,7 @@ impl RecordingSession {
             artifact: None,
             lost_sources: Vec::new(),
             audio_loss: None,
+            video_loss: None,
         }
     }
     /// Returns the session identity.
@@ -260,10 +270,28 @@ impl RecordingSession {
         self.audio_loss
     }
     /// Returns whether the recording is incomplete although it was not stopped
-    /// by the loss: an optional source disappeared or audio was lost.
+    /// by the loss: an optional source disappeared, or audio or video was lost.
     #[must_use]
     pub const fn is_degraded(&self) -> bool {
-        self.audio_loss.is_some() || !self.lost_sources.is_empty()
+        self.audio_loss.is_some() || self.video_loss.is_some() || !self.lost_sources.is_empty()
+    }
+    /// Returns the video discarded during capture, if any.
+    #[must_use]
+    pub const fn video_loss(&self) -> Option<VideoLoss> {
+        self.video_loss
+    }
+    /// Records the total video loss once producers have stopped.
+    ///
+    /// Only a finalizing session that records a screen or camera can lose video.
+    pub fn record_video_loss(&mut self, loss: VideoLoss) -> Result<(), DomainError> {
+        self.require_state(RecordingState::Finalizing)?;
+        if !self.configuration.requires_source(SourceKind::Screen)
+            && !self.configuration.requires_source(SourceKind::Camera)
+        {
+            return Err(DomainError::UnexpectedSource(SourceKind::Screen));
+        }
+        self.video_loss = Some(loss);
+        Ok(())
     }
     /// Records the total audio loss once producers have stopped.
     ///
@@ -766,5 +794,34 @@ mod tests {
             Err(DomainError::UnexpectedSource(SourceKind::Microphone))
         );
         assert!(!screen.is_degraded());
+    }
+
+    #[test]
+    fn video_loss_is_recorded_only_while_finalizing_a_video_recording() {
+        let loss = VideoLoss { dropped_frames: 3 };
+        for mode in [
+            RecordingMode::Screen,
+            RecordingMode::Webcam,
+            RecordingMode::ScreenAndWebcam,
+            RecordingMode::Microphone,
+        ] {
+            let mut session = RecordingSession::new(RecordingId::new(1), config(mode, false));
+            session.begin_preparation().unwrap();
+            session.mark_ready().unwrap();
+            session.start().unwrap();
+            assert!(session.record_video_loss(loss).is_err());
+            assert!(!session.is_degraded());
+            session.begin_finalization().unwrap();
+            let recorded = session.record_video_loss(loss);
+            if mode == RecordingMode::Microphone {
+                let refused = DomainError::UnexpectedSource(SourceKind::Screen);
+                assert_eq!(recorded, Err(refused));
+                assert!(!session.is_degraded());
+            } else {
+                assert_eq!(recorded, Ok(()));
+                assert_eq!(session.video_loss(), Some(loss));
+                assert!(session.is_degraded());
+            }
+        }
     }
 }

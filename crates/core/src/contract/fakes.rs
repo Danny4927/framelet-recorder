@@ -936,6 +936,7 @@ impl RecordingEventPublisher for FakeEvents {
             RecordingEvent::Cancelled { .. } => "cancelled",
             RecordingEvent::SourceLost { .. } => "source_lost",
             RecordingEvent::AudioLost { .. } => "audio_lost",
+            RecordingEvent::VideoLost { .. } => "video_lost",
         };
         self.log.push(format!("event:{name}"));
         lock(&self.history).push(event);

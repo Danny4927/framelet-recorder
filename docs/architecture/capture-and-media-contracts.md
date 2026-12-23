@@ -61,7 +61,7 @@ The CPAL PoC's preallocated SPSC ring remains the callback-facing boundary. A co
 - `try_send` never blocks. Video: a full queue discards the oldest frame and returns `DroppedStale { dropped_total }`. Audio: a full queue rejects the newest block, keeps all accepted audio, returns `Discontinuity { lost_blocks_total }`, and marks `gap_before` on the next accepted `AudioPacket`. Either returns `Closed` once the consumer released its stream.
 - Capacity is fixed and validated at construction (ceilings 64 frames / 1024 blocks); queue length never exceeds it. `StreamStats` reports capacity, occupancy, high-water mark, accepted, delivered, dropped, lost audio frames, discontinuity episodes, end, and consumer state.
 - Sinks are used on capture workers only; `try_send` takes a short lock and is not callback-safe. Audio callbacks keep the preallocated SPSC ring of §4.1.
-- Before `start`, a pipeline does not consume from its streams (contract suites depend on this). `drain` consumes until every stream has ended; producers are stopped first.
+- Before `start`, a pipeline does not consume from its streams (contract suites depend on this). `drain` consumes until every stream has ended; producers are stopped first. It must end within a fixed time and fail with `PipelineOverrun` if the encoder is too slow (ADR-0035).
 - **Trailing audio loss (consumer obligation).** Audio rejected after the last accepted block is carried by no packet. After an audio stream returns `Received::Ended`, the media pipeline MUST read the final `stats()` and treat a non-empty `pending_gap` like a marked `AudioGap` (count it, propagate it to the degraded/failed outcome). Ignoring it would be silent audio loss. Contract suite: `media::audio_trailing_loss_is_reported_after_stream_end`.
 - Dropping a sink ends the stream as `Stopped`; `report_source_lost` consumes the sink and ends it as `SourceLost`. Capture `stop` releases the sink before returning and is idempotent; a failed `start` releases it too.
 - The core observes each started source through a `StreamMonitor`; `process_source_losses` and `stop` turn a `SourceLost` end into `RecordingEvent::SourceLost` and the mode-dependent outcome (`RecordingConfiguration::source_loss_outcome`).
@@ -71,7 +71,7 @@ The CPAL PoC's preallocated SPSC ring remains the callback-facing boundary. A co
 - `AudioBlock` owns `AudioSamples`, an enum over the supported formats, so the format is explicit and cannot contradict the buffer. The device position is optional; the timestamp is mandatory.
 - `AudioSink::report_lost_frames` marks loss that happened before the queue: a full callback ring, a device overrun, or a stall. Consumers see it like a queue overrun, on the next block or in the final statistics.
 - Consumers replace marked loss by silence of the same length and never shorten the recording. Audio missing without a mark is an error.
-- At stop the core publishes `AudioLost` before `Completed` when audio is missing; the recording is then degraded.
+- At stop the core publishes `AudioLost` before `Completed` when audio is missing; the recording is then degraded. Discarded video frames are published as `VideoLost` in the same way (ADR-0035).
 
 ## 5. Time model
 

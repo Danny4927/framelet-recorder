@@ -8,8 +8,8 @@
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use framelet_capture_api::{AudioBlock, AudioSamples};
@@ -20,6 +20,8 @@ use gstreamer_app::AppSrc;
 
 /// How long the encoder may accept nothing before it counts as stuck.
 const STALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long the audio still queued at stop may take to be encoded.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long finishing the file may take.
 const FINISH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pause between two looks at a full queue or a missing end of stream.
@@ -31,13 +33,49 @@ const SAMPLE_BYTES: u64 = 4;
 /// Silence is encoded in pieces of a tenth of a second.
 const SILENCE_PIECES_PER_SECOND: u32 = 10;
 
+/// Ends the work of one recording from outside, also while the encoder is slow.
+#[derive(Default)]
+pub struct Interrupt {
+    aborted: AtomicBool,
+    drain_deadline: OnceLock<Instant>,
+}
+
+impl Interrupt {
+    /// The recording is discarded; nothing more has to be written.
+    pub fn abort(&self) {
+        self.aborted.store(true, Ordering::Release);
+    }
+
+    /// Capture has stopped; what is still queued has to be encoded in time.
+    pub fn start_drain(&self) {
+        let _ = self.drain_deadline.set(Instant::now() + DRAIN_TIMEOUT);
+    }
+
+    pub fn check_abort(&self) -> Result<(), PortError> {
+        if self.aborted.load(Ordering::Acquire) {
+            return Err(PortError::Failed("recording aborted".into()));
+        }
+        Ok(())
+    }
+
+    /// How much was lost is unknown: the rest was never looked at.
+    fn check_drain(&self) -> Result<(), PortError> {
+        match self.drain_deadline.get() {
+            Some(deadline) if Instant::now() > *deadline => {
+                Err(PortError::PipelineOverrun { lost_frames: 0 })
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// Encodes one track. Dropping it stops GStreamer and keeps the file as is.
 pub struct AudioPipeline {
     pipeline: gst::Pipeline,
     source: AppSrc,
     bus: gst::Bus,
     path: PathBuf,
-    abort: Arc<AtomicBool>,
+    interrupt: Arc<Interrupt>,
     sample_rate: u32,
     /// Channels that are encoded, see [`encoded_channels`].
     channels: u16,
@@ -99,7 +137,7 @@ impl AudioPipeline {
         encoding: &str,
         path: &Path,
         block: &AudioBlock,
-        abort: Arc<AtomicBool>,
+        interrupt: Arc<Interrupt>,
     ) -> Result<Self, PortError> {
         let sample_rate = block.sample_rate;
         let channels = encoded_channels(block.channels);
@@ -135,7 +173,7 @@ impl AudioPipeline {
             source,
             bus,
             path: path.to_path_buf(),
-            abort,
+            interrupt,
             sample_rate,
             channels,
             max_queued_bytes,
@@ -226,16 +264,11 @@ impl AudioPipeline {
         }
     }
 
-    fn check_abort(&self) -> Result<(), PortError> {
-        if self.abort.load(Ordering::Acquire) {
-            return Err(PortError::Failed("recording aborted".into()));
-        }
-        Ok(())
-    }
-
-    /// Reports an abort or an error GStreamer posted since the last look.
+    /// Reports an abort, a missed deadline, or an error GStreamer posted
+    /// since the last look.
     pub fn check(&self) -> Result<(), PortError> {
-        self.check_abort()?;
+        self.interrupt.check_abort()?;
+        self.interrupt.check_drain()?;
         // Not `timed_pop_filtered`: with a zero timeout it never looks.
         self.bus
             .pop_filtered(&[gst::MessageType::Error])
@@ -260,7 +293,7 @@ impl AudioPipeline {
         let deadline = Instant::now() + FINISH_TIMEOUT;
         // Nothing but this loop may read the bus now: it must see the end.
         loop {
-            self.check_abort()?;
+            self.interrupt.check_abort()?;
             let end = self.bus.timed_pop_filtered(
                 gst::ClockTime::from_mseconds(20),
                 &[gst::MessageType::Eos, gst::MessageType::Error],
