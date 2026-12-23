@@ -1,0 +1,59 @@
+name: Encoder matrix (spike B3)
+
+# Repeatable evidence for roadmap criterion B-2. Runs only when the spike
+# itself changes or on request; it is not part of the required checks.
+on:
+  push:
+    paths:
+      - poc/encoder-matrix/**
+      - .github/workflows/encoder-matrix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encoder-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GSTREAMER_VERSION: 1.26.10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install GStreamer and ffmpeg
+        shell: pwsh
+        run: |
+          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.msi"
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
+          Invoke-WebRequest "$base/$name" -OutFile $name
+          $expected = ((Invoke-WebRequest "$base/$name.sha256sum").ToString() -split '\s+')[0]
+          $actual = (Get-FileHash $name -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "checksum mismatch: $actual" }
+          "$name $actual"
+          $root = "C:\gst"
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList "/i $name /qn INSTALLLEVEL=1000 INSTALLDIR=$root"
+          if ($p.ExitCode -ne 0) { throw "msiexec failed: $($p.ExitCode)" }
+          $tool = Get-ChildItem $root, "C:\gstreamer", "C:\Program Files\gstreamer" -Recurse -Filter gst-launch-1.0.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $tool) { throw "gst-launch-1.0.exe not found" }
+          $tool.DirectoryName
+          $tool.DirectoryName >> $env:GITHUB_PATH
+          choco install ffmpeg -y --no-progress | Select-Object -Last 3
+      - name: Describe the system
+        shell: pwsh
+        run: |
+          (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
+          (Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List | Out-String).Trim()
+          Get-WindowsFeature *Media-Foundation* | Format-Table Name, InstallState
+      - name: Packaging footprint
+        run: python poc/encoder-matrix/footprint.py
+      - name: Run the matrix
+        run: python poc/encoder-matrix/run.py --output-dir "$env:RUNNER_TEMP/matrix"
+      - name: Media Foundation elements
+        if: always()
+        run: gst-inspect-1.0 mediafoundation
