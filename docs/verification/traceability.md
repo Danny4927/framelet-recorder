@@ -104,7 +104,7 @@ Rows REQ-CFG-01 … 05 are `automated-tested`: [ADR-0023](../architecture/adr/AD
 | REQ-SAFE-03 | First-party application logic written in Rust (Spec §1.3 #4) | every phase | Review | — | implemented | implemented |
 | REQ-SAFE-04 | OS permission and privacy mechanisms respected, never bypassed (Spec §1.3 #6, §2.1, §4.2 step 4) | E, F | Real-device evidence | — | real-device-validated | open |
 | REQ-SAFE-06 | No panics in production paths; no `unwrap()`/`expect()` on fallible runtime operations (Spec §9) | every phase | Review + Clippy | CI job "linux" (Clippy lints `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented` denied in `Cargo.toml`) | automated-tested | automated-tested |
-| REQ-SEC-03 | No dynamic loading of media plugins from user-writable directories (Spec §6.3) | D | Review + packaging evidence | — | real-device-validated | open |
+| REQ-SEC-03 | No dynamic loading of media plugins from user-writable directories (Spec §6.3) | D | Review + packaging evidence | ADR-0031; evaluation tests in `poc/media-gstreamer/src/plugin_policy.rs`; [record](evidence/2026-12-23-media-backend.md) | real-device-validated | open |
 
 ## Scope
 
