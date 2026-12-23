@@ -1,7 +1,7 @@
 # ADR-0029: Native folder dialog and default videos folder
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Amends:** ADR-0023 (its rejected Known Folder lookup is now used for the videos folder; the settings file location is unchanged)
 - **Related:** REQ-STOR-04, REQ-STOR-06; issues #45, #47
 

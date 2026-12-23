@@ -4,7 +4,7 @@
 **Date:** 23 December 2026  
 **Status:** Proposed architecture; capture and media technology choices remain subject to PoC gates.
 
-> This document describes the intended MVP architecture. Microphone recording is implemented end to end: device capture through CPAL, an interim WAV pipeline, transactional storage, settings, native folder choice, and the Slint UI (ADR-0026 to ADR-0029, Proposed). It has been run on Linux with a virtual microphone only; Windows and real devices are not validated. Screen, webcam, and picture-in-picture recording are not implemented; the UI shows them as unavailable. No compressed media backend has been selected. Isolated proofs of concept exist for Wayland frames, CPAL, and GStreamer.
+> This document describes the intended MVP architecture. Microphone recording is implemented end to end: device capture through CPAL, an interim WAV pipeline, transactional storage, settings, native folder choice, and the Slint UI (ADR-0026 to ADR-0029). It has been run on Linux with a virtual microphone only; Windows and real devices are not validated. Screen, webcam, and picture-in-picture recording are not implemented; the UI shows them as unavailable. No compressed media backend has been selected. Isolated proofs of concept exist for Wayland frames, CPAL, and GStreamer.
 
 ## 1. Introduction and Goals
 
@@ -335,10 +335,10 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0023 | Persist recording settings as a TOML file in a dedicated settings adapter | Accepted; decision 5 amended by ADR-0025 |
 | ADR-0024 | GitHub issues as the work queue, with proof of delivery in every issue | Accepted (2026-12-11); amends ADR-0022 decision 3 |
 | ADR-0025 | Move the serde pin to 1.0.230 and update crates hit by advisories and yanks | Accepted (2026-12-11); amends ADR-0023 decision 5 |
-| ADR-0026 | Audio sample formats, audio-loss outcome, discard, countdown, and one shared clock | Proposed |
-| ADR-0027 | Interim WAV media pipeline for microphone recordings | Proposed |
-| ADR-0028 | Production microphone adapter over CPAL | Proposed |
-| ADR-0029 | Native folder dialog and default videos folder | Proposed |
+| ADR-0026 | Audio sample formats, audio-loss outcome, discard, countdown, and one shared clock | Accepted |
+| ADR-0027 | Interim WAV media pipeline for microphone recordings | Accepted |
+| ADR-0028 | Production microphone adapter over CPAL | Accepted |
+| ADR-0029 | Native folder dialog and default videos folder | Accepted |
 
 ## 10. Quality Requirements
 

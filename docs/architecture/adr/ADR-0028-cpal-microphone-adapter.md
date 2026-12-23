@@ -1,7 +1,7 @@
 # ADR-0028: Production microphone adapter over CPAL
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance; the supply-chain exceptions below were approved on 23 December 2026
+- **Status:** Accepted — 23 December 2026, decided by the maintainer; the supply-chain exceptions below were approved on 23 December 2026
 - **Builds on:** ADR-0008 (CPAL evaluation), ADR-0009 (callback ring), ADR-0020, ADR-0026
 - **Related:** roadmap C1, criteria C-3 to C-6; REQ-FLOW-03 to REQ-FLOW-05, REQ-DEV-01, REQ-SEC-02; issues #39, #43, #44
 
@@ -55,7 +55,7 @@ An allocation-counting test would need an `unsafe impl GlobalAlloc`, which the p
 
 ## Consequences
 
-Tested here only against a virtual PipeWire source and scripted devices. Windows is type-checked, not run. C-5 and C-6 stay open until evidence records from real devices exist.
+Tested here only against a virtual PipeWire source and scripted devices. On Windows the automated tests pass in CI; the application and a WASAPI device have not been run. C-5 and C-6 stay open until evidence records from real devices exist.
 
 ## Validation
 

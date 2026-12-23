@@ -6,7 +6,7 @@ Every normative SPECIFICATION.md item carries its ID inline (for example `[REQ-L
 
 Test references use `crate::module::test_name` paths relative to the workspace; the checker resolves them to a `#[test] fn test_name` inside the named crate. Phase values are `Foundation`, `A`–`H`, or `every phase`.
 
-Rows changed on 23 December 2026 for the Phase C microphone slice (ADR-0026 to ADR-0029, Proposed) cite tests that pass locally on Linux; their CI runs, including Windows, and the maintainer's acceptance are still open.
+Rows changed on 23 December 2026 for the Phase C microphone slice (ADR-0026 to ADR-0029, accepted on 23 December 2026) cite tests that pass in the CI jobs ["windows"](https://github.com/Danny4927/framelet-recorder/actions/runs/51399414766/job/158814533977) and ["linux"](https://github.com/Danny4927/framelet-recorder/actions/runs/51399414766/job/158814534127) of PR #79; tests marked Unix or Windows run only there.
 
 ## Core lifecycle and orchestration
 

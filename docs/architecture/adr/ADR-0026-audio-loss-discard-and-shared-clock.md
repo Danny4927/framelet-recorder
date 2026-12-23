@@ -1,7 +1,7 @@
 # ADR-0026: Audio sample formats, audio-loss outcome, discard, countdown, and one shared clock
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Amends:** ADR-0005 (audio block fields), ADR-0012 (port error set, directory picker port), ADR-0017 (cancel of an active recording), ADR-0020 (loss reporting by adapters), ADR-0023 (settings key `countdown_enabled`)
 - **Related:** REQ-CAP-02, REQ-CAP-04, REQ-ERR-01, REQ-FLOW-03, REQ-LIFE-12, REQ-UX-06, REQ-TIME-08; issues #32, #33, #34, #42, #46
 

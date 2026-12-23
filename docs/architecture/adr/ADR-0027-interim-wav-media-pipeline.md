@@ -1,7 +1,7 @@
 # ADR-0027: Interim WAV media pipeline for microphone recordings
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — implemented on the Phase C branch, awaiting the maintainer's acceptance
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Related:** ADR-0018 (two-stage media decision), ADR-0020, ADR-0021, ADR-0026; roadmap C1, criteria C-2 and C-3; issue #40
 
 ## Context
