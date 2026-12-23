@@ -150,6 +150,7 @@ DDD is the required modeling approach for Framelet's application domain. It work
 | Degraded recording | A completed session that lost audio or a source it could continue without (`is_degraded()`); the user is told |
 | Audio loss | The lost sample frames and the number of places where they are missing in a completed recording; the gaps hold silence of the same length |
 | Discard | Ending a recording on request without keeping anything; needs the user's confirmation. A failure is never a discard: its temporary file is kept |
+| Recoverability | What is left of a failed recording: possibly something (the kept temporary file holds data), nothing, or unknown. Never a promise that the file plays |
 | Countdown | The optional three seconds between a prepared recording and the start of capture |
 | Recording settings | The persisted, user-editable preferences of the Recording context (explicit output directory, optional microphone on by default, countdown on or off); defaults are safe and owned by the core |
 | Output directory | A user-chosen recording directory: absolute, at most 4096 bytes, no control characters, no `..`; absent means the platform default Videos/Framelet directory |
@@ -237,7 +238,7 @@ sequenceDiagram
   Core-->>User: Completed(path)
 ~~~
 
-Any required finalization failure produces a failure/recovery result, never success. Per ADR-0017 the core stops every capture source, then drains and closes the pipeline, and publishes only if all of those succeeded; every step is attempted even after an earlier failure, and on failure the temporary candidate is kept for recovery discovery instead of being aborted. A failure while starting rolls back already started sources, aborts the pipeline, and aborts the reservation. Storage rejects a `ClosedOutput` for any other target, and the core checks the target before publishing. Stop is idempotent: on a completed, failed, or cancelled session it returns that state and calls no port (REQ-LIFE-11). Storage `abort`, media `abort`, and capture `stop` are idempotent as well. Discarding an active recording is the separate use case `cancel`: it stops the sources, aborts the pipeline, and removes the temporary file; the UI asks for confirmation first (REQ-LIFE-12). Closing the window during a recording stops and publishes it before the process exits.
+Any required finalization failure produces a failure/recovery result, never success. Per ADR-0017 the core stops every capture source, then drains and closes the pipeline, and publishes only if all of those succeeded; every step is attempted even after an earlier failure, and on failure the temporary candidate is kept for recovery discovery instead of being aborted, and the `Failed` event tells whether it holds anything (ADR-0033). A failure while starting rolls back already started sources, aborts the pipeline, and aborts the reservation. Storage rejects a `ClosedOutput` for any other target, and the core checks the target before publishing. Stop is idempotent: on a completed, failed, or cancelled session it returns that state and calls no port (REQ-LIFE-11). Storage `abort`, media `abort`, and capture `stop` are idempotent as well. Discarding an active recording is the separate use case `cancel`: it stops the sources, aborts the pipeline, and removes the temporary file; the UI asks for confirmation first (REQ-LIFE-12). Closing the window during a recording stops and publishes it before the process exits.
 
 ### 6.3 Pause/resume and failures
 
@@ -342,6 +343,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
 | ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
 | ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
+| ADR-0033 | Say what is left of a failed recording | Accepted |
 
 ## 10. Quality Requirements
 

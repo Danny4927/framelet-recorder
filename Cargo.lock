@@ -1482,6 +1482,7 @@ version = "0.1.0"
 dependencies = [
  "framelet-capture-api",
  "framelet-core",
+ "framelet-storage",
  "gstreamer",
  "gstreamer-app",
 ]

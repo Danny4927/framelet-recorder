@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use framelet_core::ports::{
     ClosedOutput, PortError, RecordingStoragePort, StorageReservation, StorageSessionId,
 };
-use framelet_core::{RecordingConfiguration, RecordingId, RecordingMode};
+use framelet_core::{RecordingConfiguration, RecordingId, RecordingMode, Recoverability};
 
 use crate::FileSystemRecordingStorage;
 use crate::fault::{Fault, FaultControl, FaultyFileOperations, Operation};
@@ -367,6 +367,28 @@ fn repeated_abort_and_abort_after_publish_touch_no_file() {
         "an inactive session must not reach the filesystem"
     );
     assert_eq!(fs::read(location).expect("published"), b"complete");
+}
+
+#[test]
+fn an_unreadable_kept_file_is_reported_and_stays() {
+    let mut fixture = Fixture::new("keep");
+    let (failed, candidate) = fixture.begin_with_media(20, b"partial");
+    fixture
+        .control
+        .fail_next(Operation::FileSize, Fault::PermissionDenied);
+    assert_eq!(
+        fixture.storage.keep(&failed.session),
+        Err(PortError::PermissionDenied)
+    );
+    fixture.storage.abort(&failed.session).expect("abort");
+    assert_eq!(fs::read(&candidate).expect("kept"), b"partial");
+
+    let (gone, candidate) = fixture.begin_with_media(21, b"partial");
+    fs::remove_file(candidate).expect("remove");
+    assert_eq!(
+        fixture.storage.keep(&gone.session),
+        Ok(Recoverability::Nothing)
+    );
 }
 
 #[test]

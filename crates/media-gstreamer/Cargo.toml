@@ -15,6 +15,8 @@ gstreamer-app = "=0.25.2"
 [dev-dependencies]
 # Same crate, plus the shared port contract suites (ADR-0021).
 framelet-core = { path = "../core", version = "0.1.0", features = ["contract-tests"] }
+# The failure tests check that the real storage keeps the unfinished file.
+framelet-storage = { path = "../storage", version = "0.1.0" }
 
 [lints]
 workspace = true

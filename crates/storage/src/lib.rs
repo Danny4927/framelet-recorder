@@ -22,7 +22,7 @@ use framelet_core::ports::{
     ClosedOutput, OutputTarget, PortError, RecordingStoragePort, StorageReservation,
     StorageSessionId,
 };
-use framelet_core::{RecordingArtifact, RecordingConfiguration, RecordingId};
+use framelet_core::{RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability};
 
 use fs_ops::{FileHandle, FileOperations, StdFileOperations};
 
@@ -291,6 +291,21 @@ impl RecordingStoragePort for FileSystemRecordingStorage {
             .map_err(map_io_error)?;
         self.active.remove(session);
         Ok(artifact)
+    }
+
+    /// Ends the reservation without touching the candidate, whose size tells
+    /// whether anything was written.
+    fn keep(&mut self, session: &StorageSessionId) -> Result<Recoverability, PortError> {
+        let pending = self
+            .active
+            .remove(session)
+            .ok_or_else(|| PortError::InvalidInput("unknown storage session".into()))?;
+        match self.operations.file_size(pending.temporary_path()) {
+            Ok(0) => Ok(Recoverability::Nothing),
+            Ok(_) => Ok(Recoverability::Possible),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Recoverability::Nothing),
+            Err(error) => Err(map_io_error(error)),
+        }
     }
 
     /// Removes the candidate of an active reservation. A session that is not

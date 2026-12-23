@@ -18,8 +18,6 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app::AppSrc;
 
-use crate::format::MicrophoneFormat;
-
 /// How long the encoder may accept nothing before it counts as stuck.
 const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long finishing the file may take.
@@ -95,9 +93,10 @@ fn posted_error(message: &gst::MessageRef) -> Option<PortError> {
 }
 
 impl AudioPipeline {
-    /// Starts a pipeline for audio with the layout of `block`.
+    /// Starts a pipeline for audio with the layout of `block`. `encoding`
+    /// names the elements between raw audio and file.
     pub fn start(
-        format: MicrophoneFormat,
+        encoding: &str,
         path: &Path,
         block: &AudioBlock,
         abort: Arc<AtomicBool>,
@@ -113,8 +112,7 @@ impl AudioPipeline {
             "appsrc name=source format=time block=false max-bytes={max_queued_bytes} \
              caps=audio/x-raw,format=F32LE,layout=interleaved,rate={sample_rate},channels={channels} \
              ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels={channels} \
-             ! {} ! filesink name=output buffer-mode=unbuffered",
-            format.encoding()
+             ! {encoding} ! filesink name=output buffer-mode=unbuffered"
         );
         let pipeline = gst::parse::launch(&description)
             .map_err(failed)?

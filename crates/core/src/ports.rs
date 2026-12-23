@@ -12,7 +12,7 @@ use std::time::Duration;
 use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind};
 
 use crate::data_plane::{AudioSink, DataPlaneError, MediaSinks, VideoSink};
-use crate::{AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId};
+use crate::{AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability};
 
 pub use crate::settings::{LoadedSettings, RecordingSettings, SettingsError, SettingsOrigin};
 
@@ -390,6 +390,15 @@ pub trait RecordingStoragePort: Send {
         session: &StorageSessionId,
         output: ClosedOutput,
     ) -> Result<RecordingArtifact, PortError>;
+    /// Ends the reservation of a failed recording and leaves its temporary
+    /// output untouched, so it can be recovered. Returns
+    /// [`Recoverability::Possible`] when it holds data and
+    /// [`Recoverability::Nothing`] when it is empty or gone.
+    ///
+    /// The reservation ends even when the output cannot be examined; a later
+    /// `abort` therefore never removes kept output. Fails with
+    /// [`PortError::InvalidInput`] when `session` is not an active reservation.
+    fn keep(&mut self, session: &StorageSessionId) -> Result<Recoverability, PortError>;
     /// Removes incomplete temporary output; must not delete an existing or
     /// published recording. Idempotent: aborting a session that is not active
     /// (already aborted, already published, or unknown) succeeds without effect.
@@ -491,6 +500,8 @@ pub enum RecordingEvent {
         recording_id: RecordingId,
         /// Human-readable, adapter-neutral failure summary.
         reason: String,
+        /// What is left of the recording.
+        recoverability: Recoverability,
     },
     /// Audio was lost during capture. Published once producers have stopped,
     /// before the outcome; a completed recording is then degraded.

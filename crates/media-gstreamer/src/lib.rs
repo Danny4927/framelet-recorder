@@ -66,7 +66,8 @@ struct Session {
 /// Records one microphone to a compressed file.
 pub struct GStreamerMediaPipeline {
     clock: Arc<dyn MonotonicClock>,
-    runtime: MediaRuntime,
+    /// GStreamer elements between the raw audio and the file.
+    encoding: &'static str,
     next_session: u64,
     sessions: HashMap<MediaSessionId, Session>,
 }
@@ -78,7 +79,7 @@ impl GStreamerMediaPipeline {
     pub fn new(clock: Arc<dyn MonotonicClock>, runtime: MediaRuntime) -> Self {
         Self {
             clock,
-            runtime,
+            encoding: runtime.microphone_format().encoding(),
             next_session: 1,
             sessions: HashMap::new(),
         }
@@ -191,7 +192,7 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
 
     fn start(&mut self, id: &MediaSessionId) -> Result<(), PortError> {
         let clock = Arc::clone(&self.clock);
-        let format = self.runtime.microphone_format();
+        let encoding = self.encoding;
         let session = self.session(id)?;
         let placeholder =
             Stage::Failed(PortError::Failed("the media session did not start".into()));
@@ -212,7 +213,7 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
             abort: Arc::clone(&abort),
             origin: clock.now(),
             clock,
-            format,
+            encoding,
             path: session.target.as_path().to_path_buf(),
         };
         let worker = match std::thread::Builder::new()
@@ -310,3 +311,7 @@ impl Drop for GStreamerMediaPipeline {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "failure_tests.rs"]
+mod failure_tests;

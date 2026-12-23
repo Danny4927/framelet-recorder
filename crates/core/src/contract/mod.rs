@@ -53,6 +53,11 @@ mod tests {
     }
 
     #[test]
+    fn fake_storage_keeps_failed_output_for_recovery() {
+        storage::keeps_failed_output_for_recovery(FakeStorageSubject::default);
+    }
+
+    #[test]
     fn fake_storage_rejects_unknown_session() {
         storage::rejects_unknown_session(FakeStorageSubject::default);
     }
