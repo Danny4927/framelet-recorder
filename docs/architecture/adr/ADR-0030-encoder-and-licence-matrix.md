@@ -20,25 +20,25 @@ Speed: 1080p30, screen-like / full-motion content, 4 virtual CPUs, multiple of r
 | Encoder | Linux | Windows | Code licence | Patents and redistribution | Speed Linux | Speed Windows |
 |---|---|---|---|---|---|---|
 | Media Foundation H.264 | — | part of Windows | operating system | Framelet ships no codec. No Microsoft statement found on whether applications need their own licence | — | 4.0–6.0 / 1.6–2.5 |
-| OpenH264 | distribution package | can be bundled | BSD-2-Clause | Cisco covers the H.264 pool fees only for **its own binary**, downloaded separately to the user's device and switchable by the user | 2.4 / 1.2 | **0.7**–1.1 / **0.3–0.4** |
+| OpenH264 | distribution package | can be bundled | BSD-2-Clause | (licence text read) Cisco covers the H.264 pool fees only for **its own binary**, downloaded separately to the user's device and switchable by the user | 2.4 / 1.2 | **0.7**–1.1 / **0.3–0.4** |
 | x264 | distribution package | can be bundled | **GPL-2.0-or-later** (or commercial) | distributing it with Framelet would require a GPL-compatible Framelet; H.264 patents apply | 4.0 / 2.5 | 2.4–3.9 / 1.4–2.2 |
 | VP8 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google in the licence | 3.0 / 1.8 | 3.7–5.2 / 1.5–2.1 |
-| VP9 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google; Sisvel offers a VP9 pool and disputes "royalty-free" | 5.0 / 2.2 | 3.3–5.0 / 1.1–1.7 |
-| AV1 (SVT) | yes | can be bundled | BSD-3-Clause-Clear | AOMedia patent licence; Sisvel also offers an AV1 pool | 4.1 / 1.7 | 2.0–3.3 / **0.8**–1.4 |
+| VP9 (libvpx) | yes | can be bundled | BSD-3-Clause | patent grant by Google; Sisvel offers a VP9 pool and disputes "royalty-free" (unverified) | 5.0 / 2.2 | 3.3–5.0 / 1.1–1.7 |
+| AV1 (SVT) | yes | can be bundled | BSD-3-Clause-Clear | AOMedia patent licence; Sisvel also offers an AV1 pool (unverified) | 4.1 / 1.7 | 2.0–3.3 / **0.8**–1.4 |
 | AV1 (libaom) | yes | not in the installer | BSD-2-Clause | as above | 1.9 / **0.3** | — |
 | VA-API, NVENC | not present on the test machine | not present | driver | hardware; not tested | — | — |
 
 | Audio encoder | Linux | Windows | Code licence | Patents and redistribution |
 |---|---|---|---|---|
 | Media Foundation AAC | — | part of Windows | operating system | as Media Foundation H.264 |
-| FDK-AAC | separate package | not in the installer | own licence, "NO PATENT LICENSE" | Via LA states that developers of end-user AAC encoders need a licence |
+| FDK-AAC | separate package | not in the installer | own licence, "NO PATENT LICENSE" | Via LA states that developers of end-user AAC encoders need a licence (unverified) |
 | VO-AAC | yes | can be bundled | Apache-2.0 | as FDK-AAC |
 | FFmpeg AAC | yes | can be bundled | LGPL plugin, depends on the FFmpeg build | as FDK-AAC |
 | Opus | yes | can be bundled | BSD | published as royalty-free; no licence text on patents was checked |
 
 GStreamer core, base, good, and most bad plugins are LGPL and must stay replaceable (dynamic linking).
 
-Published fees, as reported by the search results: AVC pool, no royalty up to 100,000 units a year in terms that ran until 31 December 2025, current terms not verified; AAC, a one-time fee of $15,000 ($1,000 for small entities) and $0.98 per unit for the first 500,000 units. Whether a free desktop program is exempt is not stated.
+**Unverified** fees, taken from search results and not from the documents themselves; do not quote them: AVC pool, no royalty up to 100,000 units a year in terms that ran until 31 December 2025, current terms not verified; AAC, a one-time fee of $15,000 ($1,000 for small entities) and $0.98 per unit for the first 500,000 units. Whether a free desktop program is exempt is not stated.
 
 ### Findings that affect the design
 
@@ -77,11 +77,27 @@ Published fees, as reported by the search results: AVC pool, no royalty up to 10
 
 - Which licence Framelet gets.
 - Legal check of H.264 and AAC use through Media Foundation.
+- The rest of the dependency review: maintenance and advisories for the versions that ship.
 - The same runs on Windows 10 and 11 desktops and on real Linux desktops, including playback of fragmented MP4 and WebM in the players people use.
 
-## Dependency review (B-3)
+## Dependency review (B-3) — partial
 
-No Rust dependency was added; the spike is a Python script using the installed GStreamer tools. All candidates are native C, C++, or assembly code, so a media crate would bring a large unsafe surface that must stay behind the safe `gstreamer` bindings. Exact versions, advisories, and packaging are part of the backend decision (D-1).
+Reviewed: need, licence, native boundary, behaviour, and package size per operating system. **Not finished:** maintenance and release activity of every project, and a complete advisory check. Both must be done for the exact versions that ship, in D-1. RustSec does not cover these native libraries.
+
+| Component | Linux version (Ubuntu 24.04) | Windows version | Implementation | Security information found on 23 December 2026 |
+|---|---|---|---|---|
+| GStreamer and plugins | 1.24.2-1ubuntu0.3 | 1.26.10 | C, called through FFI | Ubuntu ships fixes, the latest from 16 December 2026. Search results name 1.28.10 (10 December 2026) as the current stable release, with 13 new advisories. **1.26.10 is outdated and must not ship** |
+| libvpx (VP8, VP9) | 1.14.0-1ubuntu2.3 | in the GStreamer installer | C and assembly | CVE-2026-2447 and CVE-2025-5283 fixed in the Ubuntu package; state of the Windows file unknown |
+| libopus | 1.4-1build1 | in the installer | C and assembly | no CVE in the package changelog; upstream not checked |
+| Media Foundation | — | part of Windows | operating system, called through the GStreamer plugin | updated through Windows Update |
+| OpenH264 | 2.4.1 | in the installer | C++ and assembly | not chosen; upstream not checked |
+| x264 | 0.164.3108 | in the installer | C and assembly | not chosen; upstream not checked |
+| SVT-AV1 | 1.7.0 | in the installer | C and assembly | not chosen; upstream not checked |
+| libaom | 3.8.2-2ubuntu0.2 | — | C and assembly | not chosen; CVE-2026-56208 and CVE-2026-56209 fixed in the Ubuntu package |
+| FDK-AAC | 2.0.2 | — | C++ | not chosen; upstream not checked |
+| VO-AAC | 0.1.3 | in the installer | C and assembly | not chosen; upstream not checked |
+
+No Rust dependency was added; the spike is a Python script using the installed GStreamer tools. A media crate would bring a large native surface that must stay behind safe bindings.
 
 ## Sources
 

@@ -163,7 +163,7 @@ These defaults apply where the selected device and backend support them: [REQ-UX
 | Webcam | Up to 1280×720 |
 | Audio sample rate | 48 kHz when supported |
 | Countdown | 3 seconds |
-| Container | Windows: MP4; Linux: WebM (ADR-0030), subject to platform pipeline validation |
+| Container | Windows: MP4, or WebM if the system encoders are missing (§6.3); Linux: WebM (ADR-0030), subject to platform pipeline validation |
 | Video codec | Windows: H.264; Linux: VP9 |
 | Audio codec | Windows: AAC; Linux: Opus |
 | Screen + webcam bubble | Bottom-right |

@@ -150,7 +150,31 @@ Native files needed per format (system C and C++ libraries excluded):
 | WebM: AV1 (libaom) + Opus | 38 | 19.8 |
 | WebM: AV1 (SVT) + Opus | 38 | 21.5 |
 
+### Second run: interruption and missing encoder
+
+`python3 poc/encoder-matrix/run.py --failures-only --output-dir <new directory>` at commit ab52eb6, same container. It adds the chosen VP9 encoder and shows that WebM can still be recorded when the H.264 plugin is missing.
+
+| Killed after 8 s | Read back | Video frames | Audio frames | Bytes |
+|---|---|---|---|---|
+| openh264enc+fdkaacenc.mp4 | False | unreadable | unreadable | 732196 |
+| openh264enc+fdkaacenc.mp4-fragmented | True | 193 | 322 | 606272 |
+| openh264enc+opusenc.mkv | True | 224 | 373 | 684421 |
+| vp8enc+opusenc.webm | True | 231 | 384 | 1243295 |
+| audio-only+fdkaacenc.mp4 | False | — | unreadable | 65584 |
+| audio-only+fdkaacenc.mp4-fragmented | True | — | 368 | 131542 |
+| audio-only+opusenc.webm | True | — | 375 | 124033 |
+| vp9enc+opusenc.webm | True | 213 | 355 | 2259384 |
+
+| Failure | Exit code | Seconds | Message |
+|---|---|---|---|
+| unknown element | 1 | 0.01 | WARNING: erroneous pipeline: no element "framelet_no_such_encoder" |
+| openh264enc plugin file missing | 1 | 0.33 | WARNING: erroneous pipeline: no element "openh264enc" |
+| openh264enc plugin file missing, WebM instead | 0 | 0.504 |  |
+| output folder missing | 255 | 0.012 | ERROR: from element /GstPipeline:pipeline0/GstFileSink:filesink0: Could not open file "<out>/missing/x.mkv" for writing.; system error: No such file or directory; ERROR: pipeline doesn't want to preroll. |
+
 ## Artifacts
+
+[Raw report of the second run](2026-12-23-encoder-matrix/linux-failures.json).
 
 [Raw report with `ffprobe` output](2026-12-23-encoder-matrix/linux.json). The media files are not committed.
 

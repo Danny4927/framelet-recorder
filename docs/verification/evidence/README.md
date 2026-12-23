@@ -5,6 +5,5 @@ Real-device, measurement, and CI-run evidence for roadmap exit criteria. Use [TE
 - [2026-11-27 Linux container: mutation testing of framelet-core](2026-11-27-linux-container-mutation-core.md) (A-9)
 - [2026-11-29 CI on main: mutation testing of framelet-core](2026-11-29-ci-main-mutation-core.md) (A-9)
 - [2026-11-29 CI on main: foundation verified](2026-11-29-ci-main-foundation.md) (A-V1)
-- [2026-12-23 Linux container: microphone recording with a virtual device](2026-12-23-linux-container-microphone-wav.md) (supports C-2)
 - [2026-12-23 Linux: encoder matrix](2026-12-23-linux-encoder-matrix.md) (B3)
 - [2026-12-23 Windows runner: encoder matrix](2026-12-23-windows-encoder-matrix.md) (B3)
