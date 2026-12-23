@@ -308,8 +308,10 @@ mod tests {
         writer.patch_header().unwrap();
         let bytes = writer.output.into_inner();
         let samples: Vec<f32> = bytes[92..]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
         assert_eq!(samples, [3.0, 4.0, 0.0, 0.0, 0.0, 0.0, 5.0, 6.0]);
         assert_eq!(u32_at(&bytes, 88), 32);

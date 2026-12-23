@@ -412,7 +412,7 @@ fn crash_at_any_publication_step_leaves_recoverable_media() {
         let restarted = FileSystemRecordingStorage::new(&fixture.directory).unwrap();
         assert_eq!(
             restarted.find_orphaned_temporary_files().unwrap(),
-            [candidate.clone()],
+            std::slice::from_ref(&candidate),
             "{step:?}"
         );
         assert_eq!(std::fs::read(&candidate).unwrap(), b"media", "{step:?}");
