@@ -3,39 +3,68 @@
 
 slint::include_modules!();
 
+mod clock;
+mod recorder;
+mod recorder_view;
 mod settings_view;
 mod startup;
+mod ui;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::rc::Rc;
+use std::sync::Arc;
 
-use framelet_core::RecordingSettingsApplication;
-use framelet_core::ports::{LoadedSettings, RecordingSettings, RecordingSettingsPort};
-use framelet_core::settings::{OutputDirectory, OutputLocation, SettingsError};
+use framelet_capture_api::SourceDescriptor;
+use framelet_capture_audio::MicrophoneCapture;
+use framelet_core::ports::{
+    LoadedSettings, MicrophoneCapturePort, MonotonicClock, PortError, RecordingEventPublisher,
+    RecordingSettings, RecordingSettingsPort,
+};
+use framelet_core::settings::{OutputDirectory, SettingsError};
+use framelet_core::{RecordingId, RecordingPorts, RecordingSettingsApplication};
+use framelet_folder_dialog::NativeFolderDialog;
+use framelet_media_wav::WavMediaPipeline;
 use framelet_settings::TomlSettingsFile;
-use framelet_storage::FileSystemRecordingStorage;
+use framelet_storage::{FileSystemRecordingStorage, RecordingFileExtension};
 
-use crate::settings_view::{RecoveryView, StartupView};
-use crate::startup::{RecoveryScan, StartupReport, run_startup, scan_location};
+use crate::clock::ProcessClock;
+use crate::recorder::{Recorder, RecordingBackend};
+use crate::startup::RecoveryScan;
+use crate::ui::{SettingsServices, SharedUiState};
 
-/// Resolved output location. Written and read only on the UI thread (the
-/// mutex only makes it `Send` for `invoke_from_event_loop`); the re-scan never
-/// reads the displayed string.
-type SharedLocation = Arc<Mutex<Option<OutputLocation>>>;
+/// Builds the concrete adapters of each recording. One clock is shared by the
+/// capture and media adapters, so their timestamps are comparable (ADR-0026).
+struct DesktopBackend {
+    clock: Arc<dyn MonotonicClock>,
+}
 
-const DEFAULT_OUTPUT_DIRECTORY: &str = "Framelet";
+impl RecordingBackend for DesktopBackend {
+    fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError> {
+        MicrophoneCapture::new(Arc::clone(&self.clock)).list_sources()
+    }
 
-/// Platform default output directory, if the environment names a base.
-///
-/// Known limitation (arc42 §11): this is not a standard-conformant lookup of
-/// the user's Videos folder (REQ-STOR-06).
-fn default_output_directory() -> Option<OutputDirectory> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("XDG_VIDEOS_DIR").map(PathBuf::from))
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Videos")))?;
-    let path = base.join(DEFAULT_OUTPUT_DIRECTORY);
-    OutputDirectory::new(path.to_str()?).ok()
+    fn ports(
+        &mut self,
+        directory: &OutputDirectory,
+        events: Box<dyn RecordingEventPublisher>,
+    ) -> Result<RecordingPorts, PortError> {
+        let extension = RecordingFileExtension::new(framelet_media_wav::FILE_EXTENSION)?;
+        let storage =
+            FileSystemRecordingStorage::new(directory.as_path())?.with_extension(extension);
+        Ok(RecordingPorts {
+            storage: Box::new(storage),
+            media: Box::new(WavMediaPipeline::new(Arc::clone(&self.clock))),
+            // Later roadmap phases; the core reports them as unavailable.
+            screen: None,
+            camera: None,
+            microphone: Some(Box::new(MicrophoneCapture::new(Arc::clone(&self.clock)))),
+            events,
+        })
+    }
+
+    fn next_id(&mut self) -> RecordingId {
+        clock::recording_id_now()
+    }
 }
 
 /// Settings port used when the settings location cannot be determined:
@@ -65,52 +94,10 @@ fn compose_settings(
     }
 }
 
-/// Composition root use of the storage adapter: only the orphan scan for now.
-///
-/// Known debt (arc42 §11): the scan calls the concrete adapter rather than a
-/// core port. When recording is wired (roadmap Phase C) the adapters go into
-/// `RecordingPorts` unchanged (ADR-0021).
+/// Orphan scan of an output directory. The scan is a storage maintenance
+/// operation outside the recording ports (arc42 §11).
 fn scan_recovery(directory: &Path) -> RecoveryScan {
     FileSystemRecordingStorage::new(directory.to_path_buf())?.find_orphaned_temporary_files()
-}
-
-fn apply_startup_view(window: &MainWindow, view: &StartupView) {
-    window.set_output_directory(view.output_directory.as_str().into());
-    window.set_output_origin(view.output_origin.as_str().into());
-    window.set_settings_message(view.settings_message.as_str().into());
-    window.set_recovery_enabled(view.recovery_enabled);
-    window.set_recovery_message(view.recovery_message.as_str().into());
-    window.set_status_message(view.status_message.as_str().into());
-}
-
-fn apply_recovery_view(window: &MainWindow, view: &RecoveryView) {
-    window.set_recovery_message(view.message.as_str().into());
-    window.set_status_message(view.status.as_str().into());
-    window.set_recovery_enabled(view.enabled);
-}
-
-fn start_startup_worker(
-    window: &MainWindow,
-    application: RecordingSettingsApplication,
-    settings_file: Option<PathBuf>,
-    location: SharedLocation,
-) {
-    let weak = window.as_weak();
-    std::thread::spawn(move || {
-        let report: StartupReport = run_startup(
-            &application,
-            default_output_directory(),
-            settings_file,
-            scan_recovery,
-        );
-        let _ = slint::invoke_from_event_loop(move || {
-            *location.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(report.snapshot.output_location.clone());
-            if let Some(window) = weak.upgrade() {
-                apply_startup_view(&window, &StartupView::from(&report));
-            }
-        });
-    });
 }
 
 #[cfg(windows)]
@@ -141,54 +128,49 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
     apply_native_title_bar(&window);
 
-    window.set_recovery_enabled(false);
-    window.set_status_message(
-        "Einstellungen werden geladen; Aufnahme-Backend noch nicht verfügbar.".into(),
-    );
+    window.set_status_message("Einstellungen werden geladen.".into());
 
+    let state = SharedUiState::default();
     let (settings, settings_file) = compose_settings(TomlSettingsFile::from_environment());
-    let application = RecordingSettingsApplication::new(settings);
-    let location: SharedLocation = Arc::default();
+    let services = SettingsServices {
+        application: RecordingSettingsApplication::new(settings),
+        settings_file,
+        picker: Arc::new(NativeFolderDialog::new()),
+        platform_default: framelet_settings::default_output_directory,
+        scan: scan_recovery,
+    };
+    ui::connect_settings(&window, &state, &services);
 
-    {
-        let weak = window.as_weak();
-        let location = Arc::clone(&location);
-        window.on_scan_recovery(move || {
-            let resolved = location
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
-            let Some(resolved) = resolved else {
-                return;
-            };
-            if let Some(window) = weak.upgrade() {
-                window.set_recovery_enabled(false);
-                window.set_recovery_message("Prüfung läuft …".into());
-            }
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                let result = scan_location(&resolved, scan_recovery);
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(window) = weak.upgrade() {
-                        apply_recovery_view(&window, &RecoveryView::from(result.as_ref()));
-                    }
-                });
-            });
-        });
-    }
+    let clock: Arc<dyn MonotonicClock> = Arc::new(ProcessClock::start());
+    let recorder = Recorder::spawn(
+        Box::new(DesktopBackend {
+            clock: Arc::clone(&clock),
+        }),
+        clock,
+        ui::recorder_publisher(&window, &state),
+    )
+    .map(Rc::new)
+    .map_err(|error| slint::PlatformError::OtherError(Box::new(error)))?;
+    ui::connect_recorder(&window, &state, &recorder);
 
-    start_startup_worker(&window, application, settings_file, location);
+    ui::start_startup(&window, &state, &services);
 
-    window.run()
+    let result = window.run();
+    // Whatever ended the event loop, an active recording is finalized before
+    // the process exits.
+    recorder.finish();
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
 
-    use framelet_core::settings::SettingsOrigin;
+    use framelet_core::settings::{OutputLocation, SettingsOrigin};
 
     use super::*;
+    use crate::settings_view::StartupView;
+    use crate::startup::run_startup;
 
     fn temporary_directory(name: &str) -> PathBuf {
         let directory =

@@ -2,6 +2,6 @@
 
 //! Build script that compiles the Framelet Slint user interface.
 
-fn main() {
-    slint_build::compile("ui/main.slint").expect("Slint UI compilation failed");
+fn main() -> Result<(), slint_build::CompileError> {
+    slint_build::compile("ui/main.slint")
 }

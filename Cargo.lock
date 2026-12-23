@@ -1450,7 +1450,11 @@ dependencies = [
 name = "framelet-desktop"
 version = "0.1.0"
 dependencies = [
+ "framelet-capture-api",
+ "framelet-capture-audio",
  "framelet-core",
+ "framelet-folder-dialog",
+ "framelet-media-wav",
  "framelet-settings",
  "framelet-storage",
  "slint",
