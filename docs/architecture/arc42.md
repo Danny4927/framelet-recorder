@@ -64,7 +64,7 @@ External interfaces:
 - X11: separate future adapter with a different security model.
 - Camera/microphone devices: hot-unplug, unsupported formats, and permission changes are expected.
 - Local filesystem: paths and all I/O outcomes are fallible.
-- Native media runtime: candidate only; runtime/plugin footprint and loading policy require review.
+- Native media runtime: GStreamer is the provisional choice (ADR-0031), with a fixed plugin set and one allowed plugin folder. Not part of the application yet.
 
 No telemetry, update checks, upload, remote control, or cloud processing is in scope.
 
@@ -99,7 +99,7 @@ Framelet is a single desktop application. The core contains the Recording bounde
 | `crates/capture-audio` | Microphone adapter over CPAL: device list without outputs or loopbacks, format negotiation, real-time-safe callback ring, worker, loss and disconnect detection (ADR-0028) | Core microphone port and data plane, capture-api; `cpal` |
 | Future screen and camera adapters | OS/device capture mechanics and native type translation | Core ports, capture-api |
 | `crates/media-wav` | Interim WAV/RF64 pipeline for the microphone mode (ADR-0027) | Core media port, data plane, and timeline; capture-api |
-| Future compressed media adapter | Encoding, muxing and finalization; consumes the core-owned input streams it creates at prepare | Core media port and data plane, capture-api |
+| Future compressed media adapter `crates/media-gstreamer` (ADR-0031) | The only crate that may depend on the media backend (`scripts/check-architecture.py`). Encoding, muxing and finalization; consumes the core-owned input streams it creates at prepare | Core media port and data plane, capture-api |
 | `crates/storage` | Temp output reservation, publication of a closed output, abort, and recovery discovery | Core storage port; core `contract-tests` for its tests only |
 | `crates/settings` | TOML settings file adapter (`TomlSettingsFile`): platform location, schema v1 mapping to core settings types, validated load with typed fallback to defaults, atomic save (ADR-0023); default videos folder (ADR-0029) | Core settings port; `serde`, `toml` (the only crate allowed to use them), `known-folders` on Windows; core `contract-tests` for its tests only |
 | `crates/folder-dialog` | Native folder selection (ADR-0029) | Core directory picker port; `rfd` |
@@ -260,7 +260,7 @@ One installed desktop process; no daemon or helper service. The isolated media e
 - Linux X11: separate adapter/package validation; no implied Wayland parity.
 - Output and settings stay in user-owned local directories. Settings: Linux `$XDG_CONFIG_HOME/framelet/settings.toml` (fallback `$HOME/.config/framelet/settings.toml`), directory `0700` and file `0600` when Framelet creates them; Windows `%APPDATA%\Framelet\settings.toml` under the per-user profile ACL (ADR-0023). No settings are written outside these paths.
 
-The GStreamer media PoC uses appsrc, videoconvert, vp8enc, audioconvert, audioresample, vorbisenc, matroskamux, and filesink. This is a PoC-specific diagnostic plugin set, not an approved production allowlist. Linux CI exercises this set; Windows clean-machine deployment and a redistributable plugin/license inventory have not been validated. Native runtime/plugin inventory must be explicit and reproducible. Do not load arbitrary plugins from user-writable paths. Test packages on clean machines; recording must work offline.
+The GStreamer media PoC uses appsrc, videoconvert, vp8enc, audioconvert, audioresample, vorbisenc, matroskamux, and filesink. This is a PoC-specific diagnostic plugin set; the intended production set is listed in ADR-0031. Linux CI exercises this set; Windows clean-machine deployment and a redistributable plugin/license inventory have not been validated. Native runtime/plugin inventory must be explicit and reproducible. Plugins are loaded from the installation folder only: the process that uses GStreamer is started with a prepared environment and a private plugin cache, and refuses to start GStreamer otherwise (ADR-0031, tested in `poc/media-gstreamer`). Test packages on clean machines; recording must work offline.
 
 ## 8. Cross-cutting Concepts
 
@@ -340,6 +340,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0028 | Production microphone adapter over CPAL | Accepted |
 | ADR-0029 | Native folder dialog and default videos folder | Accepted |
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
+| ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
 
 ## 10. Quality Requirements
 
@@ -375,7 +376,8 @@ SPECIFICATION.md contains performance targets. Publish measurements only with ha
 | MP4 crash recovery limited | Partial file may be unusable | Temp output, documented recovery, evaluate fragmented formats |
 | Hard-link publication unavailable | Filesystem may not support same-volume hard links | Fail closed; validate target filesystems and evaluate safe no-replace alternative only through a new ADR |
 | Device formats vary | Unsupported mode or expensive conversion | Explicit negotiation and capability reporting |
-| Plugin discovery risk | Supply-chain/runtime loading risk | Explicit plugin allowlist and packaged paths |
+| Plugin discovery risk | GStreamer runs plugins from the user's home folder by default (observed) | One plugin folder, private cache, check before and after start (ADR-0031) |
+| Security releases of the bundled Windows runtime | Known flaws stay in installed copies, because Framelet checks for no updates | New Framelet release per GStreamer security release; documented in D-5 |
 | Capture API too small for streaming | Expensive API rework | Data-plane contract implemented in Phase A (ADR-0020, accepted 2026-11-28) before any production adapter |
 | Sink lock contention or misuse from an audio callback | Glitches or priority inversion | `try_send` is documented as worker-only; callbacks keep the SPSC ring (ADR-0009); measure contention under D-4 load |
 | Source-loss polling latency | Late reaction to an unplugged device | Phase C fixes and measures the cadence (target ≤ 100 ms); revisit push notification if needed (ADR-0020) |

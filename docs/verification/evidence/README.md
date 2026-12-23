@@ -7,3 +7,4 @@ Real-device, measurement, and CI-run evidence for roadmap exit criteria. Use [TE
 - [2026-11-29 CI on main: foundation verified](2026-11-29-ci-main-foundation.md) (A-V1)
 - [2026-12-23 Linux: encoder matrix](2026-12-23-linux-encoder-matrix.md) (B3)
 - [2026-12-23 Windows runner: encoder matrix](2026-12-23-windows-encoder-matrix.md) (B3)
+- [2026-12-23 Plugin loading, plugin set, and crash loss of the media backend](2026-12-23-media-backend.md) (D-1)

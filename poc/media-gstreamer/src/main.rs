@@ -10,6 +10,8 @@
 //! muxing, playback, clock synchronization and failure gates are measured.
 
 mod media_queue;
+#[cfg(test)]
+mod plugin_policy;
 
 #[cfg(test)]
 mod validation;
@@ -214,6 +216,10 @@ fn push_test_media(pipeline: &gst::Pipeline) -> Result<()> {
             .context("video frame size overflow")?;
 
         for sequence in 0..FRAME_RATE * 5 {
+            // A device delivers at most in real time. This source is faster
+            // than any device, so it waits until one picture and one audio
+            // block fit; otherwise the run depends on how busy the host is.
+            wait_for_room(&producer, 2)?;
             let timestamp =
                 Duration::from_nanos(u64::from(sequence) * (1_000_000_000 / u64::from(FRAME_RATE)));
             let frame = VideoFrame::new(
@@ -312,6 +318,20 @@ fn push_test_media(pipeline: &gst::Pipeline) -> Result<()> {
         metrics.capacity, metrics.high_watermark, metrics.accepted, metrics.rejected
     );
     Ok(())
+}
+
+fn wait_for_room<T>(producer: &media_queue::MediaProducer<T>, items: usize) -> Result<()> {
+    let started = std::time::Instant::now();
+    loop {
+        let metrics = producer.metrics();
+        if metrics.queued + items <= metrics.capacity {
+            return Ok(());
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            bail!("media pipeline worker stopped taking media");
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn synthetic_frame(length: usize, sequence: u32) -> Vec<u8> {

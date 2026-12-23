@@ -42,7 +42,7 @@ GStreamer core, base, good, and most bad plugins are LGPL and must stay replacea
 
 ### Findings that affect the design
 
-1. **A normal MP4 file is lost when the process dies.** Fragmented MP4, Matroska, and WebM stayed readable, also with the chosen encoders (Media Foundation, VP9), to within about one and a half seconds.
+1. **A normal MP4 file is lost when the process dies.** Fragmented MP4, Matroska, and WebM stayed readable, also with the chosen encoders (Media Foundation, VP9), to within about one and a half seconds with video. **Correction, 23 December 2026:** an M4A file with sound only can lose four seconds, and is empty at first, because of a write buffer; ADR-0031 turns it off.
 2. **Odd window sizes** (1365 × 767) are rejected by x264, SVT-AV1, and Media Foundation. OpenH264 silently cuts one row and column. VP8, VP9, and libaom keep the size.
 3. **OpenH264** and libaom in real-time mode missed the target bitrate on full-motion content by factors of 4 and 14.
 4. **Opus** accepts 48 kHz but not 44.1 or 96 kHz, so resampling is needed.

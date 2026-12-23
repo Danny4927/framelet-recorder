@@ -19,9 +19,11 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
-      GSTREAMER_VERSION: 1.26.10
+      GSTREAMER_VERSION: 1.28.10
+      GSTREAMER_SHA256: 7C43AD886D746267F818E84AEADDAFCA1F7D41099A35EF0762B7BEF181D3DF11
+      FFMPEG_VERSION: 8.0.1
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -30,30 +32,39 @@ jobs:
       - name: Install GStreamer and ffmpeg
         shell: pwsh
         run: |
-          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.msi"
+          $name = "gstreamer-1.0-msvc-x86_64-$env:GSTREAMER_VERSION.exe"
           $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER_VERSION/msvc"
           Invoke-WebRequest "$base/$name" -OutFile $name
-          $expected = ((Invoke-WebRequest "$base/$name.sha256sum").ToString() -split '\s+')[0]
           $actual = (Get-FileHash $name -Algorithm SHA256).Hash
-          if ($actual -ne $expected) { throw "checksum mismatch: $actual" }
+          if ($actual -ne $env:GSTREAMER_SHA256) { throw "checksum mismatch: $actual" }
           "$name $actual"
           $root = "C:\gst"
-          $p = Start-Process msiexec -Wait -PassThru -ArgumentList "/i $name /qn INSTALLLEVEL=1000 INSTALLDIR=$root"
-          if ($p.ExitCode -ne 0) { throw "msiexec failed: $($p.ExitCode)" }
+          $p = Start-Process ".\$name" -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS", "/TYPE=full", "/DIR=$root", "/LOG=$env:RUNNER_TEMP\gst.log"
+          if (-not $p.WaitForExit(600000)) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "installer did not finish" }
+          "installer exit code: $($p.ExitCode)"
+          "installed in $([int]((Get-Date) - $p.StartTime).TotalSeconds) s"
           $tool = Get-ChildItem $root, "C:\gstreamer", "C:\Program Files\gstreamer" -Recurse -Filter gst-launch-1.0.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $tool) { throw "gst-launch-1.0.exe not found" }
+          if (-not $tool) { Get-Content "$env:RUNNER_TEMP\gst.log" -Tail 20; throw "gst-launch-1.0.exe not found" }
           $tool.DirectoryName
           $tool.DirectoryName >> $env:GITHUB_PATH
-          choco install ffmpeg -y --no-progress | Select-Object -Last 3
+          choco install ffmpeg --version $env:FFMPEG_VERSION -y --no-progress | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { choco search ffmpeg --exact --all-versions | Select-Object -First 8; throw "ffmpeg install failed" }
       - name: Describe the system
         shell: pwsh
         run: |
           (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
           (Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List | Out-String).Trim()
           Get-WindowsFeature *Media-Foundation* | Format-Table Name, InstallState
+      - name: Plugin folders
+        if: ${{ !cancelled() }}
+        run: python poc/encoder-matrix/plugin_paths.py --use-real-profile
+      - name: Allowed plugins are sufficient
+        if: ${{ !cancelled() }}
+        run: python poc/encoder-matrix/allowlist.py
       - name: Packaging footprint
         run: python poc/encoder-matrix/footprint.py
       - name: Run the matrix
+        if: ${{ !cancelled() }}
         run: python poc/encoder-matrix/run.py --output-dir "$env:RUNNER_TEMP/matrix"
       - name: Print the raw report
         run: python -c "import json, os; print('REPORT ' + json.dumps(json.load(open(os.environ['RUNNER_TEMP'] + '/matrix/report.json', encoding='utf-8'))))"

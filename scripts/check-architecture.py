@@ -1,6 +1,7 @@
 """Guard first-party Rust safety and the core's inward-only dependency boundary."""
 
 from pathlib import Path
+import re
 import sys
 import tomllib
 
@@ -18,6 +19,14 @@ FORBIDDEN_CORE_REFERENCES = (
 # Serialization dependencies are confined to the settings adapter (ADR-0023).
 SERIALIZATION_DEPENDENCIES = frozenset({"serde", "serde_core", "serde_derive", "toml"})
 SERIALIZATION_ADAPTER = ROOT / "crates/settings/Cargo.toml"
+# The media backend is confined to one adapter crate (ADR-0018, ADR-0031). The
+# isolated evaluation is outside the production workspace.
+MEDIA_BACKEND_DEPENDENCY = re.compile(
+    r"^(gstreamer|gst-plugin|glib|gobject-sys|gio|ffmpeg|rsmpeg|rusty_ffmpeg|libav"
+    r"|x264|openh264|fdk-aac|vpx|libvpx|opus|audiopus|rav1e|svt-av1|webm|mp4)([-_].+)?$"
+)
+MEDIA_BACKEND_ADAPTER = "crates/media-gstreamer/Cargo.toml"
+MEDIA_BACKEND_EVALUATION = "poc/media-gstreamer/Cargo.toml"
 
 
 def fail(message: str) -> None:
@@ -175,10 +184,57 @@ DESKTOP_COMPOSITION_ROOT = DESKTOP_SOURCES / "main.rs"
 CONCRETE_ADAPTER_REFERENCES = (
     "framelet_capture_audio",
     "framelet_folder_dialog",
+    "framelet_media_gstreamer",
     "framelet_media_wav",
     "framelet_settings",
     "framelet_storage",
 )
+
+
+def package_names(manifest: dict, workspace: dict) -> set[str]:
+    """Direct dependencies by package name, so that a rename hides nothing."""
+    names: set[str] = set()
+    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+        for key, spec in manifest.get(section, {}).items():
+            if isinstance(spec, dict) and spec.get("workspace"):
+                spec = workspace.get(key, {})
+            names.add(spec.get("package", key) if isinstance(spec, dict) else key)
+    for target in manifest.get("target", {}).values():
+        if isinstance(target, dict):
+            names |= package_names(target, workspace)
+    return names
+
+
+def media_backend_violations(root: Path) -> list[str]:
+    """First-party crates other than the media adapter that name the backend."""
+    workspace_manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    workspace = workspace_manifest.get("workspace", {}).get("dependencies", {})
+    violations = []
+    for folder in FIRST_PARTY_CRATES:
+        for manifest_path in sorted((root / folder.name).rglob("Cargo.toml")):
+            relative = manifest_path.relative_to(root)
+            if "target" in relative.parts or relative.as_posix() in (
+                MEDIA_BACKEND_ADAPTER,
+                MEDIA_BACKEND_EVALUATION,
+            ):
+                continue
+            manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            found = sorted(
+                name for name in package_names(manifest, workspace) if MEDIA_BACKEND_DEPENDENCY.match(name)
+            )
+            if found:
+                violations.append(f"{relative.as_posix()} depends on {found}")
+    return violations
+
+
+def check_media_backend_confined() -> None:
+    violations = media_backend_violations(ROOT)
+    if violations:
+        fail(
+            "; ".join(violations)
+            + f"; the media backend belongs to {MEDIA_BACKEND_ADAPTER} (ADR-0031)"
+        )
+    print("Media backend dependencies are confined to the media adapter.")
 
 
 def check_desktop_modules() -> None:
@@ -207,4 +263,5 @@ if __name__ == "__main__":
     check_core_boundary()
     check_contract_tests_feature()
     check_serialization_confined()
+    check_media_backend_confined()
     check_desktop_modules()

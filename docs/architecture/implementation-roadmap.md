@@ -196,7 +196,7 @@ Exit criteria and proof:
 
 | ID | Criterion | Proof |
 |---|---|---|
-| D-1 | Provisional selection is justified and reversible | [ ] ADR with exact versions, plugin set, licences; `check-architecture.py` proves only the adapter crate depends on the backend |
+| D-1 | Provisional selection is justified and reversible | [x] ADR with exact versions, plugin set, licences: [ADR-0031](adr/ADR-0031-provisional-gstreamer-backend.md) (Accepted); `check-architecture.py` proves only the adapter crate depends on the backend: CI job "linux", steps "Enforce Rust safety and hexagonal architecture" and "Test the architecture check" ([tests](../../scripts/test_check_architecture.py)); plugin folder rule, as a prototype on Linux and by script on Windows, not yet in the product: CI job "poc (media-gstreamer)" ([tests](../../poc/media-gstreamer/src/plugin_policy.rs)) and [record](../verification/evidence/2026-12-23-media-backend.md) |
 | D-2 | Output plays and is well-formed | [ ] Automated `ffprobe`-style inspection in CI of a synthetic recording (container, codec, duration, stream count); evidence records of playback in two independent players per OS |
 | D-3 | Failures never produce false success | [ ] Integration tests: encoder error, sink error, EOS timeout, killed process → no Completed state, candidate kept for recovery |
 | D-4 | Backpressure is bounded under sustained load | [ ] Stress test with a slow consumer: queue high-water ≤ capacity, video drops counted, audio discontinuity explicit, control commands (stop) still processed within a stated bound |
