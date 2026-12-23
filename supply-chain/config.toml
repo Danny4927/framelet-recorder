@@ -148,6 +148,10 @@ criteria = "safe-to-deploy"
 version = "0.1.92"
 criteria = "safe-to-deploy"
 
+[[exemptions.atomic_refcell]]
+version = "0.1.14"
+criteria = "safe-to-deploy"
+
 [[exemptions.atspi]]
 version = "0.29.0"
 criteria = "safe-to-deploy"
@@ -516,8 +520,24 @@ criteria = "safe-to-deploy"
 version = "0.14.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.gio-sys]]
+version = "0.22.11"
+criteria = "safe-to-deploy"
+
 [[exemptions.gl_generator]]
 version = "0.14.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.glib]]
+version = "0.22.11"
+criteria = "safe-to-deploy"
+
+[[exemptions.glib-macros]]
+version = "0.22.11"
+criteria = "safe-to-deploy"
+
+[[exemptions.glib-sys]]
+version = "0.22.11"
 criteria = "safe-to-deploy"
 
 [[exemptions.glob]]
@@ -548,8 +568,36 @@ criteria = "safe-to-deploy"
 version = "0.6.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.gobject-sys]]
+version = "0.22.9"
+criteria = "safe-to-deploy"
+
 [[exemptions.grid]]
 version = "1.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-app]]
+version = "0.25.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-app-sys]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-base]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-base-sys]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-sys]]
+version = "0.25.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.half]]
@@ -776,6 +824,10 @@ criteria = "safe-to-deploy"
 version = "0.3.7"
 criteria = "safe-to-deploy"
 
+[[exemptions.kstring]]
+version = "2.0.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.kurbo]]
 version = "0.13.1"
 criteria = "safe-to-deploy"
@@ -908,6 +960,10 @@ criteria = "safe-to-deploy"
 version = "0.19.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.muldiv]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.naga]]
 version = "30.0.2"
 criteria = "safe-to-deploy"
@@ -945,6 +1001,14 @@ version = "0.50.3"
 criteria = "safe-to-run"
 
 [[exemptions.num-derive]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.num-integer]]
+version = "0.1.47"
+criteria = "safe-to-deploy"
+
+[[exemptions.num-rational]]
 version = "0.4.2"
 criteria = "safe-to-deploy"
 
@@ -1054,6 +1118,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.once_cell]]
 version = "1.21.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.option-operations]]
+version = "0.6.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.orbclient]]
@@ -1482,6 +1550,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.system-deps]]
 version = "7.0.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.system-deps]]
+version = "9.0.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.taffy]]

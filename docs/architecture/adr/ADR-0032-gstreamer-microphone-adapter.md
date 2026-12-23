@@ -33,7 +33,7 @@ It would survive a crash inside a codec. But every video frame would have to be 
 
 ## Dependency review
 
-ADR-0031 reviewed the backend. Direct dependencies now are `gstreamer` `=0.25.4` and `gstreamer-app` `=0.25.2`; `gstreamer-video` follows with video. They bring 18 packages that no imported audit covers and that need `cargo vet` exemptions, approved by the maintainer:
+ADR-0031 reviewed the backend. Direct dependencies now are `gstreamer` `=0.25.4` and `gstreamer-app` `=0.25.2`; `gstreamer-video` follows with video. They bring 18 packages that no imported audit covers and that have `cargo vet` exemptions, approved by the maintainer on 23 December 2026:
 
 | Packages | Licence | Role |
 |---|---|---|
