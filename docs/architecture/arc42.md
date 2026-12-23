@@ -64,7 +64,7 @@ External interfaces:
 - X11: separate future adapter with a different security model.
 - Camera/microphone devices: hot-unplug, unsupported formats, and permission changes are expected.
 - Local filesystem: paths and all I/O outcomes are fallible.
-- Native media runtime: GStreamer is the provisional choice in ADR-0031 (Proposed), with a fixed plugin set and one allowed plugin folder. Not part of the application yet.
+- Native media runtime: GStreamer is the provisional choice (ADR-0031), with a fixed plugin set and one allowed plugin folder. Not part of the application yet.
 
 No telemetry, update checks, upload, remote control, or cloud processing is in scope.
 
@@ -99,7 +99,7 @@ Framelet is a single desktop application. The core contains the Recording bounde
 | `crates/capture-audio` | Microphone adapter over CPAL: device list without outputs or loopbacks, format negotiation, real-time-safe callback ring, worker, loss and disconnect detection (ADR-0028) | Core microphone port and data plane, capture-api; `cpal` |
 | Future screen and camera adapters | OS/device capture mechanics and native type translation | Core ports, capture-api |
 | `crates/media-wav` | Interim WAV/RF64 pipeline for the microphone mode (ADR-0027) | Core media port, data plane, and timeline; capture-api |
-| Future compressed media adapter `crates/media-gstreamer` (ADR-0031, Proposed) | The only crate that may depend on the media backend (`scripts/check-architecture.py`). Encoding, muxing and finalization; consumes the core-owned input streams it creates at prepare | Core media port and data plane, capture-api |
+| Future compressed media adapter `crates/media-gstreamer` (ADR-0031) | The only crate that may depend on the media backend (`scripts/check-architecture.py`). Encoding, muxing and finalization; consumes the core-owned input streams it creates at prepare | Core media port and data plane, capture-api |
 | `crates/storage` | Temp output reservation, publication of a closed output, abort, and recovery discovery | Core storage port; core `contract-tests` for its tests only |
 | `crates/settings` | TOML settings file adapter (`TomlSettingsFile`): platform location, schema v1 mapping to core settings types, validated load with typed fallback to defaults, atomic save (ADR-0023); default videos folder (ADR-0029) | Core settings port; `serde`, `toml` (the only crate allowed to use them), `known-folders` on Windows; core `contract-tests` for its tests only |
 | `crates/folder-dialog` | Native folder selection (ADR-0029) | Core directory picker port; `rfd` |
@@ -340,7 +340,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0028 | Production microphone adapter over CPAL | Accepted |
 | ADR-0029 | Native folder dialog and default videos folder | Accepted |
 | ADR-0030 | Encoder and licence matrix, default output formats | Accepted |
-| ADR-0031 | GStreamer as provisional media backend (stage 1) | Proposed |
+| ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
 
 ## 10. Quality Requirements
 

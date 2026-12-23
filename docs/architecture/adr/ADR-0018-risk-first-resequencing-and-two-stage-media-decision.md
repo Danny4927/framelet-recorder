@@ -2,6 +2,7 @@
 
 - **Date:** 27 November 2026
 - **Status:** Accepted — planning and decision process
+- **Amended by:** ADR-0031 (order of the stage 1 gates)
 - **Amends:** ADR-0015 decisions 2 and 3 (selection gates); ADR-0004 remains in force until a stage 2 ADR
 - **Related:** ADR-0004, ADR-0013, ADR-0015, ADR-0017
 

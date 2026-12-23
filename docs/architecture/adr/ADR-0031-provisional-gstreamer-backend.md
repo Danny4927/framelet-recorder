@@ -1,7 +1,7 @@
 # ADR-0031: GStreamer as provisional media backend
 
 - **Date:** 23 December 2026
-- **Status:** Proposed — awaiting the maintainer's decision
+- **Status:** Accepted — 23 December 2026, decided by the maintainer, including the changed order of the ADR-0018 gates
 - **Stage:** 1 of 2 (ADR-0018); production approval stays with Phase H
 - **Amends:** ADR-0018 decision 2, stage 1 (order of the gates); replaces the deferral in ADR-0004 and ADR-0015 for stage 1 only
 - **Related:** ADR-0013, ADR-0020, ADR-0021, ADR-0030; REQ-SEC-02, REQ-SEC-03; roadmap D-1; issue #50
@@ -22,7 +22,7 @@ ADR-0030 fixes the formats: MP4 with H.264 and AAC through Media Foundation on W
 
 ### Change to the order in ADR-0018
 
-ADR-0018 asks for a stress test and a clean-machine installation *before* the backend may be used in the adapter crate. Both need the adapter to exist. Proposed order: the adapter is built first; the desktop application switches from WAV to it only after D-2 and D-3 are proven; D-4 and D-5 must pass before Phase D closes. If one fails, only the adapter is replaced.
+ADR-0018 asks for a stress test and a clean-machine installation *before* the backend may be used in the adapter crate. Both need the adapter to exist. New order: the adapter is built first; the desktop application switches from WAV to it only after D-2 and D-3 are proven; D-4 and D-5 must pass before Phase D closes. If one fails, only the adapter is replaced.
 
 ## Versions
 
