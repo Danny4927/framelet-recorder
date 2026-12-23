@@ -100,9 +100,9 @@ mod tests {
         let picker = NativeFolderDialog {
             show: |start| start.map(Path::to_path_buf),
         };
-        assert_eq!(
-            picker.pick(Some(&directory(&missing))),
-            Ok(directory(&std::env::temp_dir()))
-        );
+        let picked = picker.pick(Some(&directory(&missing))).unwrap();
+        // Compared as paths: Windows reports its temporary folder with a
+        // trailing separator, `ancestors` returns it without one.
+        assert_eq!(picked.as_path(), std::env::temp_dir());
     }
 }
