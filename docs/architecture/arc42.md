@@ -339,6 +339,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0027 | Interim WAV media pipeline for microphone recordings | Accepted |
 | ADR-0028 | Production microphone adapter over CPAL | Accepted |
 | ADR-0029 | Native folder dialog and default videos folder | Accepted |
+| ADR-0030 | Encoder and licence matrix, default output formats | Proposed |
 
 ## 10. Quality Requirements
 
@@ -381,6 +382,7 @@ SPECIFICATION.md contains performance targets. Publish measurements only with ha
 | Continuing without a lost optional microphone produces a degraded recording | User may not notice missing audio | Loss is published and recorded on the aggregate; degraded completion must be shown in the UI (Phase C, REQ-ERR-06) |
 | No safe Windows Graphics Capture wrapper | Windows screen capture blocked by the no-unsafe rule | Roadmap spike B1 with Go/No-Go ADR before Phase E2 |
 | H.264/AAC encoders not redistributable under acceptable terms | Default MP4/H.264/AAC output format must change | Roadmap spike B3 encoder/licence matrix before the provisional backend decision |
+| A process crash destroys a normal MP4 recording | Whole recording lost | Observed in the B3 runs; fragmented MP4 and WebM stay readable (ADR-0030, Proposed) |
 | Webcam backend immature on one OS | Webcam modes unavailable on that OS | Roadmap spike B2 with Go/No-Go ADR |
 | One invalid settings value resets all settings to defaults | User loses preferences until the file is fixed | File is preserved, error names the line or rule; whole-file rejection is a deliberate ADR-0023 decision, confirmed at acceptance |
 | `APPDATA`/`HOME` missing or redirected | Settings location unavailable | Typed `LocationUnavailable` with defaults; revisit a Known Folder lookup if observed (ADR-0023 alternatives) |
