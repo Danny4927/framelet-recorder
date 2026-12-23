@@ -187,6 +187,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn choose_directory_errors_name_their_cause() {
+        let picker = ChooseDirectoryError::Picker(PortError::SelectionCancelled);
+        assert!(picker.to_string().contains("no directory chosen"));
+        assert!(
+            picker
+                .to_string()
+                .contains(&PortError::SelectionCancelled.to_string())
+        );
+        let settings = SettingsError::LocationUnavailable;
+        assert_eq!(
+            ChooseDirectoryError::Settings(settings).to_string(),
+            settings.to_string()
+        );
+    }
+
     struct ScriptedPicker(Result<OutputDirectory, PortError>);
 
     impl OutputDirectoryPicker for ScriptedPicker {

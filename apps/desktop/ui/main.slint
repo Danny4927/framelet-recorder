@@ -251,7 +251,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle { horizontal-stretch: 1; }
             }
-            Text { text: root.status-message; color: #9aa8bb; font-size: 11px; overflow: elide; }
+            Text { text: root.status-message; color: #9aa8bb; font-size: 11px; wrap: word-wrap; }
         }
     }
 }

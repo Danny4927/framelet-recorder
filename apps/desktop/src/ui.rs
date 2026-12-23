@@ -4,35 +4,20 @@
 //! Runs on the UI thread and only forwards: every blocking call happens on a
 //! worker, results come back through the event loop.
 
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use framelet_capture_api::SourceDescriptor;
-use framelet_core::ports::{OutputDirectoryPicker, PortError, SelectedSource};
-use framelet_core::settings::{OutputDirectory, OutputLocation};
-use framelet_core::{ChooseDirectoryError, RecordingSettingsApplication};
+use framelet_core::ports::{PortError, SelectedSource};
+use framelet_core::settings::OutputLocation;
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 
 use crate::MainWindow;
 use crate::recorder::{Recorder, RecorderCommand, RecorderStatus, RecorderUpdate};
 use crate::recorder_view::{RecorderView, microphone_names, microphones_message, selected_index};
-use crate::settings_view::{
-    RecoveryView, StartupView, choose_directory_message, location_texts, settings_error_message,
-};
+use crate::settings_jobs::{FolderChoice, SettingsServices, choose_folder, save_countdown};
+use crate::settings_view::{RecoveryView, StartupView, location_texts};
 use crate::startup::{RecoveryScan, run_startup, scan_location};
-
-/// Everything the settings workers need; injected by the composition root.
-#[derive(Clone)]
-pub struct SettingsServices {
-    pub application: RecordingSettingsApplication,
-    pub settings_file: Option<PathBuf>,
-    pub picker: Arc<dyn OutputDirectoryPicker>,
-    /// Platform default output directory; reads the environment and disk.
-    pub platform_default: fn() -> Option<OutputDirectory>,
-    /// Orphan scan of a directory.
-    pub scan: fn(&Path) -> RecoveryScan,
-}
 
 /// Values behind the displayed texts. Used only on the UI thread; the mutex
 /// makes it `Send` for `invoke_from_event_loop`.
@@ -53,7 +38,6 @@ impl SharedUiState {
 }
 
 /// Runs `job` on a worker thread and `done` with its result on the UI thread.
-/// Returns false when no thread could be started.
 fn spawn_job<T: Send + 'static>(
     window: &Weak<MainWindow>,
     job: impl FnOnce() -> T + Send + 'static,
@@ -70,6 +54,7 @@ fn spawn_job<T: Send + 'static>(
     if started.is_err()
         && let Some(window) = window.upgrade()
     {
+        window.set_settings_busy(false);
         window.set_status_message(
             "Der Vorgang konnte nicht gestartet werden; das System ist ausgelastet.".into(),
         );
@@ -187,35 +172,26 @@ pub fn connect_settings(window: &MainWindow, state: &SharedUiState, services: &S
                 window.set_settings_busy(true);
             }
             let (state, services) = (state.clone(), services.clone());
-            let job = move || {
-                let result = services
-                    .application
-                    .choose_output_directory(&*services.picker, (services.platform_default)());
-                let scan = result
-                    .as_ref()
-                    .ok()
-                    .and_then(|snapshot| scan_location(&snapshot.output_location, services.scan));
-                (result, scan, services.settings_file)
-            };
-            spawn_job(&weak, job, move |window, (result, scan, file)| {
-                match result {
-                    Ok(snapshot) => {
-                        window.set_settings_message("".into());
-                        apply_location(window, &state, snapshot.output_location);
-                        apply_recovery(window, scan.as_ref());
+            spawn_job(
+                &weak,
+                move || choose_folder(&services),
+                move |window, choice| {
+                    match choice {
+                        FolderChoice::Changed { location, recovery } => {
+                            window.set_settings_message("".into());
+                            apply_location(window, &state, location);
+                            apply_recovery(window, recovery.as_ref());
+                        }
+                        FolderChoice::Unchanged(message) => {
+                            window.set_status_message(message.into());
+                        }
+                        FolderChoice::Failed(message) => {
+                            window.set_settings_message(message.into());
+                        }
                     }
-                    Err(ChooseDirectoryError::Picker(PortError::SelectionCancelled)) => {
-                        let error = ChooseDirectoryError::Picker(PortError::SelectionCancelled);
-                        window.set_status_message(
-                            choose_directory_message(&error, file.as_deref()).into(),
-                        );
-                    }
-                    Err(error) => window.set_settings_message(
-                        choose_directory_message(&error, file.as_deref()).into(),
-                    ),
-                }
-                window.set_settings_busy(false);
-            });
+                    window.set_settings_busy(false);
+                },
+            );
         }
     });
 
@@ -226,26 +202,14 @@ pub fn connect_settings(window: &MainWindow, state: &SharedUiState, services: &S
                 window.set_settings_busy(true);
             }
             let services = services.clone();
-            let job = move || {
-                let result =
-                    services
-                        .application
-                        .update((services.platform_default)(), |settings| {
-                            settings.countdown_enabled = enabled;
-                        });
-                (result, services.settings_file)
-            };
-            spawn_job(&weak, job, |window, (result, file)| {
-                let message = match result {
-                    Ok(_) => String::new(),
-                    Err(error) => format!(
-                        "Die Countdown-Auswahl gilt nur bis zum Beenden. {}",
-                        settings_error_message(&error, file.as_deref())
-                    ),
-                };
-                window.set_settings_message(message.into());
-                window.set_settings_busy(false);
-            });
+            spawn_job(
+                &weak,
+                move || save_countdown(&services, enabled),
+                |window, message| {
+                    window.set_settings_message(message.into());
+                    window.set_settings_busy(false);
+                },
+            );
         }
     });
 

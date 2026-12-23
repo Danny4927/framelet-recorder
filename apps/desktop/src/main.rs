@@ -11,6 +11,7 @@ use window::MainWindow;
 mod clock;
 mod recorder;
 mod recorder_view;
+mod settings_jobs;
 mod settings_view;
 mod startup;
 mod ui;
@@ -35,8 +36,9 @@ use slint::ComponentHandle;
 
 use crate::clock::ProcessClock;
 use crate::recorder::{Recorder, RecordingBackend};
+use crate::settings_jobs::SettingsServices;
 use crate::startup::RecoveryScan;
-use crate::ui::{SettingsServices, SharedUiState};
+use crate::ui::SharedUiState;
 
 /// Builds the concrete adapters of each recording. One clock is shared by the
 /// capture and media adapters, so their timestamps are comparable (ADR-0026).
