@@ -206,10 +206,13 @@ mod tests {
         }
     }
 
-    /// Runs in its own process, started by the tests below.
+    /// Helper process of the tests below; checks nothing by itself and does
+    /// nothing in a normal test run.
     #[test]
-    #[ignore = "helper process, started by the other tests"]
     fn child_process() {
+        if std::env::var_os("FRAMELET_TEST_CHILD").is_none() {
+            return;
+        }
         if let Some(folder) = std::env::var_os("FRAMELET_TEST_PLUGIN_FOLDER") {
             let policy = PluginPolicy {
                 plugin_folder: folder.into(),
@@ -265,7 +268,8 @@ mod tests {
         fn command(&self) -> Command {
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
-                .args(["--exact", CHILD, "--ignored", "--nocapture"])
+                .args(["--exact", CHILD, "--nocapture"])
+                .env("FRAMELET_TEST_CHILD", "1")
                 .env("HOME", &self.root)
                 .env_remove("XDG_DATA_HOME")
                 .env_remove("XDG_CACHE_HOME");
