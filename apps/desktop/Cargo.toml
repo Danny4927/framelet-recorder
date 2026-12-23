@@ -11,7 +11,7 @@ framelet-core = { path = "../../crates/core", version = "0.1.0" }
 framelet-capture-api = { path = "../../crates/capture-api", version = "0.1.0" }
 framelet-capture-audio = { path = "../../crates/capture-audio", version = "0.1.0" }
 framelet-folder-dialog = { path = "../../crates/folder-dialog", version = "0.1.0" }
-framelet-media-wav = { path = "../../crates/media-wav", version = "0.1.0" }
+framelet-media-gstreamer = { path = "../../crates/media-gstreamer", version = "0.1.0" }
 framelet-settings = { path = "../../crates/settings", version = "0.1.0" }
 framelet-storage = { path = "../../crates/storage", version = "0.1.0" }
 slint = { version = "=1.18.1", features = ["unstable-winit-030"] }

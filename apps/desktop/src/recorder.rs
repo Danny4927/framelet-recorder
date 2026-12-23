@@ -32,8 +32,29 @@ const COMMAND_CAPACITY: usize = 16;
 /// Wake-up interval while a countdown or recording is active.
 const TICK: Duration = Duration::from_millis(100);
 
+/// File format of the recordings on this computer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecordingFormat {
+    /// Name to show, for example `M4A`.
+    pub name: &'static str,
+    /// The encoder that normally belongs to this system is missing.
+    pub is_fallback: bool,
+}
+
+/// Why nothing can be encoded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MediaProblem {
+    /// The media components are missing or incomplete.
+    NotInstalled,
+    /// The media components did not start under the safety rules.
+    Refused,
+}
+
 /// Creates the adapters of one recording. Implemented by the composition root.
 pub trait RecordingBackend: Send {
+    /// Starts the encoders, once and before the first recording; may take
+    /// seconds.
+    fn prepare_media(&mut self) -> Result<RecordingFormat, MediaProblem>;
     /// Lists the microphones of this computer.
     fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError>;
     /// Builds the outbound ports for a recording into `directory`.
@@ -119,6 +140,8 @@ pub struct RecorderStatus {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecorderUpdate {
     Microphones(Result<Vec<SourceDescriptor>, PortError>),
+    /// Recording is possible in this format, or not at all.
+    Media(Result<RecordingFormat, MediaProblem>),
     Status(RecorderStatus),
     /// The worker ended after [`RecorderCommand::Shutdown`]; `clean` is false
     /// when finishing the active recording failed.
@@ -244,6 +267,8 @@ struct Worker {
 impl Worker {
     fn run(mut self, commands: &Receiver<RecorderCommand>) {
         self.refresh_microphones();
+        let media = self.backend.prepare_media();
+        (self.publish)(RecorderUpdate::Media(media));
         loop {
             let command = if self.active.is_some() {
                 match commands.recv_timeout(TICK) {

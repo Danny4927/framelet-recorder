@@ -21,6 +21,17 @@ struct FakeBackend {
 }
 
 impl RecordingBackend for FakeBackend {
+    fn prepare_media(&mut self) -> Result<RecordingFormat, MediaProblem> {
+        self.log.push("backend.prepare_media");
+        if self.faults.is_set("backend.prepare_media") {
+            return Err(MediaProblem::NotInstalled);
+        }
+        Ok(RecordingFormat {
+            name: "Fake",
+            is_fallback: false,
+        })
+    }
+
     fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError> {
         self.log.push("backend.microphones");
         Ok(vec![SourceDescriptor {
@@ -68,7 +79,14 @@ struct Setup {
 
 impl Setup {
     fn new() -> Self {
-        let (log, faults) = (Log::default(), Faults::default());
+        let mut setup = Self::starting(Faults::default());
+        setup.wait(|update| matches!(update, RecorderUpdate::Media(Ok(_))));
+        setup
+    }
+
+    /// The worker has just been started and may not have found anything yet.
+    fn starting(faults: Faults) -> Self {
+        let log = Log::default();
         let clock = FakeClock::default();
         let capture = Arc::default();
         let backend = FakeBackend {
@@ -86,7 +104,7 @@ impl Setup {
             }),
         )
         .unwrap();
-        let mut setup = Self {
+        Self {
             recorder,
             updates,
             pending: VecDeque::new(),
@@ -94,9 +112,7 @@ impl Setup {
             log,
             faults,
             capture,
-        };
-        setup.wait(|update| matches!(update, RecorderUpdate::Microphones(Ok(_))));
-        setup
+        }
     }
 
     /// Returns the first update that matches, skipping others.
@@ -144,6 +160,29 @@ impl Setup {
 
     fn called(&self, name: &str) -> bool {
         self.log.calls().iter().any(|call| call.contains(name))
+    }
+}
+
+#[test]
+fn microphones_are_shown_before_the_encoders_start_once() {
+    for fault in ["none", "backend.prepare_media"] {
+        let faults = Faults::default();
+        faults.add(fault);
+        let mut setup = Setup::starting(faults);
+        setup.wait(|update| matches!(update, RecorderUpdate::Microphones(Ok(_))));
+        let expected = if fault == "none" {
+            Ok(RecordingFormat {
+                name: "Fake",
+                is_fallback: false,
+            })
+        } else {
+            Err(MediaProblem::NotInstalled)
+        };
+        let update = setup.wait(|_| true);
+        assert_eq!(update, RecorderUpdate::Media(expected));
+        setup.recorder.finish();
+        let calls = setup.log.calls();
+        assert_eq!(calls, ["backend.microphones", "backend.prepare_media"]);
     }
 }
 

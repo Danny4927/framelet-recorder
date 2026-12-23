@@ -67,6 +67,10 @@ export component MainWindow inherits Window {
     in-out property <int> microphone-index: -1;
     in-out property <string> microphone-message: "Mikrofone werden gesucht …";
     in-out property <bool> microphones-busy: true;
+    // Format of the recordings; nothing can be recorded until it is known.
+    in-out property <bool> media-ready: false;
+    in-out property <string> format-message: "Aufnahmeformat wird ermittelt …";
+    in-out property <string> format-tone: "neutral";
     in-out property <bool> confirm-discard: false;
     in-out property <bool> closing: false;
 
@@ -164,9 +168,15 @@ export component MainWindow inherits Window {
                             clicked => { root.choose-directory(); }
                         }
                     }
-                    Text {
-                        text: (root.output-origin == "" ? "" : root.output-origin + " ") + "Aufnahmen werden vorerst als WAV gespeichert (Übergangsformat).";
+                    if root.output-origin != "": Text {
+                        text: root.output-origin;
                         color: #8491a5;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.format-message;
+                        color: root.format-tone == "error" ? #ff8a8a : root.format-tone == "warning" ? #f2b96b : #8491a5;
                         font-size: 11px;
                         wrap: word-wrap;
                     }
@@ -209,7 +219,7 @@ export component MainWindow inherits Window {
                 if root.phase == "idle" || root.phase == "busy": Button {
                     text: "Aufnahme starten";
                     primary: true;
-                    enabled: root.idle && !root.settings-busy && !root.microphones-busy && root.microphones.length > 0 && root.microphone-index >= 0 && root.output-directory != "";
+                    enabled: root.idle && root.media-ready && !root.settings-busy && !root.microphones-busy && root.microphones.length > 0 && root.microphone-index >= 0 && root.output-directory != "";
                     clicked => { root.start-recording(); }
                 }
                 if root.phase == "countdown": Button {

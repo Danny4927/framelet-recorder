@@ -14,7 +14,9 @@ use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecMod
 
 use crate::MainWindow;
 use crate::recorder::{Recorder, RecorderCommand, RecorderStatus, RecorderUpdate};
-use crate::recorder_view::{RecorderView, microphone_names, microphones_message, selected_index};
+use crate::recorder_view::{
+    RecorderView, format_message, microphone_names, microphones_message, selected_index,
+};
 use crate::settings_jobs::{FolderChoice, SettingsServices, choose_folder, save_countdown};
 use crate::settings_view::{RecoveryView, StartupView, location_texts};
 use crate::startup::{RecoveryScan, run_startup, scan_location};
@@ -73,6 +75,12 @@ pub fn recorder_publisher(
         let _ = weak.upgrade_in_event_loop(move |window| match update {
             RecorderUpdate::Microphones(result) => apply_microphones(&window, &state, result),
             RecorderUpdate::Status(status) => apply_status(&window, &status),
+            RecorderUpdate::Media(media) => {
+                window.set_media_ready(media.is_ok());
+                let (message, tone) = format_message(media);
+                window.set_format_message(message.into());
+                window.set_format_tone(tone.name().into());
+            }
             RecorderUpdate::ShutDown { clean: true } => {
                 // Ends `MainWindow::run` when the window is hidden.
                 let _ = window.hide();

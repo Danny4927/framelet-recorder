@@ -1460,7 +1460,7 @@ dependencies = [
  "framelet-capture-audio",
  "framelet-core",
  "framelet-folder-dialog",
- "framelet-media-wav",
+ "framelet-media-gstreamer",
  "framelet-settings",
  "framelet-storage",
  "slint",

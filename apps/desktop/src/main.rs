@@ -29,13 +29,16 @@ use framelet_core::ports::{
 use framelet_core::settings::{OutputDirectory, SettingsError};
 use framelet_core::{RecordingId, RecordingPorts, RecordingSettingsApplication};
 use framelet_folder_dialog::NativeFolderDialog;
-use framelet_media_wav::WavMediaPipeline;
+use framelet_media_gstreamer::{
+    GStreamerMediaPipeline, MediaRuntime, MicrophoneFormat, PolicyError, PreparedProcess,
+    ProcessStart,
+};
 use framelet_settings::TomlSettingsFile;
 use framelet_storage::{FileSystemRecordingStorage, RecordingFileExtension};
 use slint::ComponentHandle;
 
 use crate::clock::ProcessClock;
-use crate::recorder::{Recorder, RecordingBackend};
+use crate::recorder::{MediaProblem, Recorder, RecordingBackend, RecordingFormat};
 use crate::settings_jobs::SettingsServices;
 use crate::startup::RecoveryScan;
 use crate::ui::SharedUiState;
@@ -44,9 +47,54 @@ use crate::ui::SharedUiState;
 /// capture and media adapters, so their timestamps are comparable (ADR-0026).
 struct DesktopBackend {
     clock: Arc<dyn MonotonicClock>,
+    media: Media,
+}
+
+/// How far GStreamer is; it starts on the recorder worker (ADR-0034).
+enum Media {
+    Waiting(PreparedProcess),
+    Ready(MediaRuntime),
+    Unavailable(MediaProblem),
+}
+
+/// Tells the user what to do; the details are for diagnosis only.
+fn media_problem(error: &PolicyError) -> MediaProblem {
+    eprintln!("Framelet cannot record: {error}");
+    match error {
+        PolicyError::MissingPluginFolder | PolicyError::MissingElement(_) => {
+            MediaProblem::NotInstalled
+        }
+        PolicyError::Environment(_)
+        | PolicyError::Restart(_)
+        | PolicyError::Initialization(_)
+        | PolicyError::ForeignPlugin(_) => MediaProblem::Refused,
+    }
 }
 
 impl RecordingBackend for DesktopBackend {
+    fn prepare_media(&mut self) -> Result<RecordingFormat, MediaProblem> {
+        // Holds only while GStreamer starts, and if that should panic.
+        let media = std::mem::replace(&mut self.media, Media::Unavailable(MediaProblem::Refused));
+        self.media = match media {
+            Media::Waiting(process) => match process.initialize() {
+                Ok(runtime) => Media::Ready(runtime),
+                Err(error) => Media::Unavailable(media_problem(&error)),
+            },
+            other => other,
+        };
+        match &self.media {
+            Media::Ready(runtime) => Ok(RecordingFormat {
+                name: match runtime.microphone_format() {
+                    MicrophoneFormat::M4a => "M4A",
+                    MicrophoneFormat::WebmOpus => "WebM",
+                },
+                is_fallback: runtime.is_fallback(),
+            }),
+            Media::Unavailable(problem) => Err(*problem),
+            Media::Waiting(_) => Err(MediaProblem::Refused),
+        }
+    }
+
     fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError> {
         MicrophoneCapture::new(Arc::clone(&self.clock)).list_sources()
     }
@@ -56,12 +104,19 @@ impl RecordingBackend for DesktopBackend {
         directory: &OutputDirectory,
         events: Box<dyn RecordingEventPublisher>,
     ) -> Result<RecordingPorts, PortError> {
-        let extension = RecordingFileExtension::new(framelet_media_wav::FILE_EXTENSION)?;
+        // The window offers no recording until `prepare_media` succeeded.
+        let Media::Ready(runtime) = &self.media else {
+            return Err(PortError::EncoderFailed("no media runtime".into()));
+        };
+        let extension = RecordingFileExtension::new(runtime.microphone_format().extension())?;
         let storage =
             FileSystemRecordingStorage::new(directory.as_path())?.with_extension(extension);
         Ok(RecordingPorts {
             storage: Box::new(storage),
-            media: Box::new(WavMediaPipeline::new(Arc::clone(&self.clock))),
+            media: Box::new(GStreamerMediaPipeline::new(
+                Arc::clone(&self.clock),
+                *runtime,
+            )),
             // Later roadmap phases; the core reports them as unavailable.
             screen: None,
             camera: None,
@@ -131,6 +186,12 @@ fn apply_native_title_bar(window: &MainWindow) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Before anything else: this restarts the program once.
+    let media = match framelet_media_gstreamer::prepare_process() {
+        Ok(ProcessStart::Prepared(process)) => Media::Waiting(process),
+        Ok(ProcessStart::HandedOver) => return Ok(()),
+        Err(error) => Media::Unavailable(media_problem(&error)),
+    };
     let window = MainWindow::new()?;
 
     #[cfg(windows)]
@@ -153,6 +214,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let recorder = Recorder::spawn(
         Box::new(DesktopBackend {
             clock: Arc::clone(&clock),
+            media,
         }),
         clock,
         ui::recorder_publisher(&window, &state),

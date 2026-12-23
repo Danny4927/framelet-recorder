@@ -21,7 +21,7 @@ use gstreamer as gst;
 use crate::format::MicrophoneFormat;
 
 const SYSTEM_PATH: &str = "GST_PLUGIN_SYSTEM_PATH_1_0";
-const REGISTRY: &str = "GST_REGISTRY_1_0";
+pub(crate) const REGISTRY: &str = "GST_REGISTRY_1_0";
 /// Every GStreamer setting starts with this prefix, including plugin paths,
 /// the scanner program, and preset folders.
 const PREFIX: &str = "GST_";
@@ -31,6 +31,10 @@ const PREFIX: &str = "GST_";
 pub enum PolicyError {
     /// GStreamer would use a setting that the policy did not make.
     Environment(String),
+    /// No folder with GStreamer's plugins was found.
+    MissingPluginFolder,
+    /// The program could not be started again with the prepared environment.
+    Restart(String),
     /// GStreamer could not be initialized.
     Initialization(String),
     /// A plugin outside the allowed folder is registered.
@@ -43,6 +47,8 @@ impl fmt::Display for PolicyError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Environment(name) => write!(formatter, "unexpected GStreamer setting {name}"),
+            Self::MissingPluginFolder => formatter.write_str("no GStreamer plugin folder found"),
+            Self::Restart(reason) => write!(formatter, "the restart failed: {reason}"),
             Self::Initialization(reason) => write!(formatter, "GStreamer did not start: {reason}"),
             Self::ForeignPlugin(path) => {
                 write!(
@@ -119,7 +125,7 @@ impl PluginPolicy {
         self.check_environment(std::env::vars_os())?;
         gst::init().map_err(|error| PolicyError::Initialization(error.to_string()))?;
         for path in registered_plugin_files() {
-            if !is_directly_in(&path, &self.plugin_folder) {
+            if !is_inside(&path, &self.plugin_folder) {
                 return Err(PolicyError::ForeignPlugin(path));
             }
         }
@@ -143,6 +149,13 @@ impl MediaRuntime {
     pub const fn microphone_format(self) -> MicrophoneFormat {
         self.microphone
     }
+
+    /// Whether the encoder that normally belongs to this system is missing,
+    /// so that recordings have the other format.
+    #[must_use]
+    pub const fn is_fallback(self) -> bool {
+        cfg!(windows) && matches!(self.microphone, MicrophoneFormat::WebmOpus)
+    }
 }
 
 /// Files of all registered plugins; built-in plugins have no file.
@@ -161,12 +174,13 @@ fn is_gstreamer_setting(name: &OsStr) -> bool {
         .starts_with(PREFIX)
 }
 
-fn is_directly_in(file: &Path, folder: &Path) -> bool {
+fn is_inside(file: &Path, folder: &Path) -> bool {
     match (
         file.parent().and_then(|parent| parent.canonicalize().ok()),
         folder.canonicalize(),
     ) {
-        (Some(parent), Ok(folder)) => parent == folder,
+        // GStreamer scans subfolders too; they belong to the same owner.
+        (Some(parent), Ok(folder)) => parent.starts_with(folder),
         _ => false,
     }
 }
@@ -255,6 +269,16 @@ mod tests {
         for path in registered_plugin_files() {
             println!("plugin {}", path.display());
         }
+    }
+
+    #[test]
+    fn only_webm_on_windows_is_a_fallback() {
+        let runtime = |microphone| MediaRuntime { microphone };
+        assert_eq!(
+            runtime(MicrophoneFormat::WebmOpus).is_fallback(),
+            cfg!(windows)
+        );
+        assert!(!runtime(MicrophoneFormat::M4a).is_fallback());
     }
 
     struct Sandbox {

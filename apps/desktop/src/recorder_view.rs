@@ -11,7 +11,7 @@ use framelet_core::{
     ApplicationError, AudioLoss, CapabilityFailure, RecordingCapability, Recoverability,
 };
 
-use crate::recorder::{Outcome, Phase, RecorderStatus};
+use crate::recorder::{MediaProblem, Outcome, Phase, RecorderStatus, RecordingFormat};
 
 /// How a message is presented.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -214,6 +214,48 @@ fn failure_text(failure: &CapabilityFailure) -> &'static str {
     }
 }
 
+/// Tells before a recording in which format it will be saved, or why nothing
+/// can be recorded.
+pub fn format_message(media: Result<RecordingFormat, MediaProblem>) -> (String, Tone) {
+    match media {
+        Ok(RecordingFormat {
+            name,
+            is_fallback: false,
+        }) => (
+            format!("Aufnahmen werden als {name} gespeichert."),
+            Tone::Neutral,
+        ),
+        Ok(RecordingFormat {
+            name,
+            is_fallback: true,
+        }) => (
+            format!(
+                "Dieses Windows bietet keinen AAC-Encoder. Aufnahmen werden deshalb als {name} \
+                 gespeichert; nicht jedes Programm kann das abspielen."
+            ),
+            Tone::Warning,
+        ),
+        Err(MediaProblem::NotInstalled) if cfg!(windows) => (
+            "Aufnahmen sind nicht möglich: GStreamer fehlt oder ist unvollständig. Installiere \
+             Framelet neu."
+                .to_owned(),
+            Tone::Error,
+        ),
+        Err(MediaProblem::NotInstalled) => (
+            "Aufnahmen sind nicht möglich: GStreamer fehlt oder ist unvollständig. Installiere \
+             die GStreamer-Plugins „base“ und „good“ und starte Framelet neu."
+                .to_owned(),
+            Tone::Error,
+        ),
+        Err(MediaProblem::Refused) => (
+            "Aufnahmen sind nicht möglich: GStreamer konnte nicht sicher gestartet werden. \
+             Starte Framelet neu."
+                .to_owned(),
+            Tone::Error,
+        ),
+    }
+}
+
 /// Text below the microphone selection; empty when there is nothing to say.
 pub fn microphones_message(result: &Result<Vec<SourceDescriptor>, PortError>) -> String {
     match result {
@@ -325,7 +367,7 @@ mod tests {
         let saved = |loss| {
             RecorderView::from(&RecorderStatus {
                 outcome: Some(Outcome::Saved {
-                    location: "/v/a.wav".into(),
+                    location: "/v/a.webm".into(),
                     loss,
                 }),
                 ..RecorderStatus::default()
@@ -333,13 +375,13 @@ mod tests {
         };
         let clean = saved(None);
         assert_eq!(clean.tone, Tone::Success);
-        assert_eq!(clean.message, "Gespeichert: /v/a.wav");
+        assert_eq!(clean.message, "Gespeichert: /v/a.webm");
         let degraded = saved(Some(AudioLoss {
             lost_frames: 480,
             discontinuities: 2,
         }));
         assert_eq!(degraded.tone, Tone::Warning);
-        assert!(degraded.message.contains("/v/a.wav"));
+        assert!(degraded.message.contains("/v/a.webm"));
         assert!(degraded.message.contains("2 Stellen fehlt Ton"));
     }
 
@@ -439,6 +481,28 @@ mod tests {
             ..RecorderStatus::default()
         };
         assert!(!RecorderView::from(&status).message.contains("4711"));
+    }
+
+    #[test]
+    fn the_format_or_the_reason_against_recording_is_shown() {
+        let format = |is_fallback| {
+            Ok(RecordingFormat {
+                name: "WebM",
+                is_fallback,
+            })
+        };
+        let (normal, tone) = format_message(format(false));
+        assert_eq!(normal, "Aufnahmen werden als WebM gespeichert.");
+        assert_eq!(tone, Tone::Neutral);
+        let (fallback, tone) = format_message(format(true));
+        assert!(fallback.contains("AAC") && fallback.contains("als WebM"));
+        assert_eq!(tone, Tone::Warning);
+        let (missing, tone) = format_message(Err(MediaProblem::NotInstalled));
+        assert!(missing.contains("nicht möglich") && missing.contains("Installiere"));
+        assert_eq!(tone, Tone::Error);
+        let (refused, tone) = format_message(Err(MediaProblem::Refused));
+        assert!(refused.contains("nicht möglich") && refused != missing);
+        assert_eq!(tone, Tone::Error);
     }
 
     #[test]
