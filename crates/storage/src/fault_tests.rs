@@ -1,7 +1,7 @@
 //! Fault-injected adapter tests for reservation, publication, abort, and recovery.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use framelet_core::ports::{
@@ -116,7 +116,7 @@ fn reserve_create_failure_is_mapped_and_registers_nothing() {
     fixture
         .control
         .fail_next(Operation::CreateExclusive, Fault::PermissionDenied);
-    assert!(matches!(fixture.begin(1), Err(PortError::Failed(_))));
+    assert_eq!(fixture.begin(1), Err(PortError::PermissionDenied));
     assert!(fixture.entries().is_empty());
     assert_no_session(&fixture.storage, "filesystem-1");
 }
@@ -129,7 +129,7 @@ fn reserve_failure_with_cleanup_failure_reports_both_and_leaves_orphan() {
         .control
         .fail_next(Operation::RemoveFile, Fault::PermissionDenied);
     match fixture.begin(1) {
-        Err(PortError::Failed(message)) => {
+        Err(PortError::StorageFailed(message)) => {
             assert!(message.contains("injected fault"), "{message}");
             assert!(message.contains("permission denied"), "{message}");
         }
@@ -300,7 +300,7 @@ fn constructor_failures_are_typed() {
     let control = FaultControl::default();
     control.fail(Operation::CreateDirAll, 1, Fault::StorageFull);
     let result = FileSystemRecordingStorage::with_operations(
-        Path::new("unused-never-created"),
+        std::env::temp_dir().join("framelet-unused-never-created"),
         Box::new(FaultyFileOperations::new(control)),
     );
     assert!(matches!(result, Err(PortError::StorageExhausted)));
@@ -338,7 +338,7 @@ fn not_found_candidate_is_reported_as_failure() {
         .fail_next(Operation::OpenExisting, Fault::NotFound);
     assert!(matches!(
         fixture.publish(&reservation),
-        Err(PortError::Failed(_))
+        Err(PortError::StorageFailed(_))
     ));
     fixture.storage.abort(&reservation.session).expect("abort");
 }
@@ -388,4 +388,37 @@ fn foreign_closed_output_is_rejected_before_any_filesystem_call() {
     assert!(!fixture.final_path(14, 2).exists());
     // The session is unaffected and still publishes its own output.
     assert!(fixture.publish(&own).is_ok());
+}
+
+/// Every point at which the process can die leaves either the candidate, the
+/// published file, or both; never a partial file under the published name,
+/// and always something the startup scan reports (REQ-STOR-12). A crash is
+/// modelled by failing the step and dropping the adapter without cleanup.
+#[test]
+fn crash_at_any_publication_step_leaves_recoverable_media() {
+    for (step, published) in [
+        (Operation::OpenExisting, false),
+        (Operation::Close, false),
+        (Operation::HardLink, false),
+        (Operation::RemoveFile, true),
+    ] {
+        let mut fixture = Fixture::new("crash-publish");
+        let (reservation, candidate) = fixture.begin_with_media(1, b"media");
+        let final_path = fixture.final_path(1, 1);
+        fixture.control.fail_next(step, Fault::Other);
+        assert!(fixture.publish(&reservation).is_err());
+
+        // "Restart": a new adapter over the same directory, no shared state.
+        let restarted = FileSystemRecordingStorage::new(&fixture.directory).unwrap();
+        assert_eq!(
+            restarted.find_orphaned_temporary_files().unwrap(),
+            [candidate.clone()],
+            "{step:?}"
+        );
+        assert_eq!(std::fs::read(&candidate).unwrap(), b"media", "{step:?}");
+        assert_eq!(final_path.exists(), published, "{step:?}");
+        if published {
+            assert_eq!(std::fs::read(&final_path).unwrap(), b"media");
+        }
+    }
 }

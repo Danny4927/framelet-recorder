@@ -14,6 +14,7 @@ use crate::fs_ops::{DirectoryEntry, FileHandle, FileOperations, StdFileOperation
 pub(crate) enum Operation {
     CreateExclusive,
     OpenExisting,
+    PathIsOccupied,
     Flush,
     Close,
     HardLink,
@@ -130,6 +131,11 @@ impl FileOperations for FaultyFileOperations {
     fn create_exclusive(&self, path: &Path) -> io::Result<FileHandle> {
         self.control.record(Operation::CreateExclusive)?;
         self.inner.create_exclusive(path)
+    }
+
+    fn path_is_occupied(&self, path: &Path) -> io::Result<bool> {
+        self.control.record(Operation::PathIsOccupied)?;
+        self.inner.path_is_occupied(path)
     }
 
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle> {

@@ -26,7 +26,10 @@ pub(crate) struct DirectoryEntry {
 pub(crate) trait FileOperations {
     /// Creates a new file, failing with `AlreadyExists` if the path exists.
     fn create_exclusive(&self, path: &Path) -> io::Result<FileHandle>;
-    /// Opens an existing file for reading and writing.
+    /// Returns whether anything, including a dangling symlink, exists at `path`.
+    fn path_is_occupied(&self, path: &Path) -> io::Result<bool>;
+    /// Opens an existing regular file for reading and writing. A symlink or
+    /// any other file type fails with `InvalidInput` (REQ-STOR-08).
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle>;
     /// Flushes buffered writes.
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()>;
@@ -50,14 +53,31 @@ pub(crate) struct StdFileOperations;
 
 impl FileOperations for StdFileOperations {
     fn create_exclusive(&self, path: &Path) -> io::Result<FileHandle> {
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .map(|file| FileHandle { file })
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        // Recordings are private: owner read/write only (REQ-STOR-11). The
+        // published hard link shares the inode and therefore the mode.
+        // Windows has no mode; the file inherits the folder's ACL.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(path).map(|file| FileHandle { file })
+    }
+
+    fn path_is_occupied(&self, path: &Path) -> io::Result<bool> {
+        match fs::symlink_metadata(path) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     fn open_existing(&self, path: &Path) -> io::Result<FileHandle> {
+        if !fs::symlink_metadata(path)?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "candidate is not a regular file",
+            ));
+        }
         OpenOptions::new()
             .read(true)
             .write(true)
