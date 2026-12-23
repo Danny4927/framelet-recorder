@@ -344,7 +344,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0031 | GStreamer as provisional media backend (stage 1) | Accepted |
 | ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 | ADR-0033 | Say what is left of a failed recording | Accepted |
-| ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Proposed |
+| ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 
 ## 10. Quality Requirements
 

@@ -1,7 +1,7 @@
 # ADR-0034: Restart at start, plugin folder, and the end of WAV in the application
 
 - **Date:** 23 December 2026
-- **Status:** Proposed
+- **Status:** Accepted — 23 December 2026, decided by the maintainer
 - **Related:** ADR-0027, ADR-0030, ADR-0031, ADR-0032; REQ-MEDIA-02, REQ-SEC-03; roadmap Phase D; issue #51
 
 ## Context
