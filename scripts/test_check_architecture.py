@@ -41,6 +41,8 @@ class MediaBackendTest(unittest.TestCase):
             '[build-dependencies]\nglib-sys = "0.22"\n',
             "[target.'cfg(windows)'.dependencies]\nffmpeg-next = \"9\"\n",
             '[dependencies]\nrsmpeg = "0.18"\n',
+            '[dependencies]\nopenh264 = "0.9"\n',
+            '[dependencies]\nlibvpx-sys = "1"\n',
         ):
             self.assertEqual(len(self.violations("crates/core", manifest)), 1, manifest)
 

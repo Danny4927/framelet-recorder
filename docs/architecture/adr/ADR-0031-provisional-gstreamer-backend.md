@@ -17,7 +17,7 @@ ADR-0030 fixes the formats: MP4 with H.264 and AAC through Media Foundation on W
 3. **Exact versions** (table below). Rust crates are pinned with `=`.
 4. **Fixed plugin set** (table below). The adapter checks at start that every element exists and that no other folder supplied a plugin.
 5. **Plugin folder:** see "Plugin loading".
-6. **Files are written unbuffered** (`filesink buffer-mode=unbuffered`), with MP4 fragments of one second. With the default 64 KiB buffer, a killed M4A recording lost up to four seconds and was empty at first; unbuffered, the loss was about one second.
+6. **Files are written unbuffered** (`filesink buffer-mode=unbuffered`), with MP4 fragments of one second. With the default 64 KiB buffer, a killed M4A recording lost up to four seconds and was empty at first; unbuffered, the loss was about one second. Measured on Linux with sound only; D-2 repeats it for video and on Windows.
 7. **No GStreamer dependency is added by this ADR.** It arrives with the adapter in D-2, together with its `cargo vet` entries, which need the maintainer's approval.
 
 ### Change to the order in ADR-0018
@@ -30,7 +30,7 @@ ADR-0018 asks for a stress test and a clean-machine installation *before* the ba
 |---|---|---|---|
 | `gstreamer`, `gstreamer-video` | 0.25.4 | crates.io, 21 September 2026 | MIT or Apache-2.0 |
 | `gstreamer-app` | 0.25.2 | crates.io, 11 May 2026 | MIT or Apache-2.0 |
-| GStreamer for Windows | 1.28.10, MSVC x86_64 | official installer, SHA-256 checked | LGPL-2.1-or-later (core and the plugins below) |
+| GStreamer for Windows | 1.28.10, MSVC x86_64 | official installer; its SHA-256 is pinned in `encoder-matrix.yml` and was equal to the value published next to the installer on 23 December 2026 | LGPL-2.1-or-later (core and the plugins below) |
 | GStreamer for Linux | 1.24 or later, from the distribution | tested with Ubuntu 24.04, 1.24.2-1ubuntu0.3 | as above |
 
 On Windows the needed files are shipped with Framelet, unchanged and as separate DLLs. On Linux the package depends on the distribution's GStreamer packages, so security fixes arrive with system updates.
