@@ -14,7 +14,7 @@ cpal = { version = "=0.18.2", default-features = false, features = ["pipewire"] 
 [dev-dependencies]
 # Same crate, plus the shared port contract suites (ADR-0021).
 framelet-core = { path = "../core", version = "0.1.0", features = ["contract-tests"] }
-loom = "=0.7.2"
+loom = "=0.7.3"
 
 [lints]
 workspace = true
