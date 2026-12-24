@@ -115,6 +115,9 @@ impl std::fmt::Display for PortError {
             Self::EncoderFailed(message) => write!(formatter, "encoder failed: {message}"),
             Self::StorageFailed(message) => write!(formatter, "storage failed: {message}"),
             Self::StorageExhausted => write!(formatter, "storage exhausted"),
+            Self::PipelineOverrun { lost_frames: 0 } => {
+                write!(formatter, "pipeline overrun: an unknown amount was lost")
+            }
             Self::PipelineOverrun { lost_frames } => {
                 write!(formatter, "pipeline overrun: {lost_frames} frame(s) lost")
             }
@@ -604,6 +607,13 @@ mod tests {
             StorageSessionId::new("storage-1").unwrap().as_str(),
             "storage-1"
         );
+    }
+
+    #[test]
+    fn an_unknown_loss_is_not_described_as_no_loss() {
+        let text = |lost_frames| PortError::PipelineOverrun { lost_frames }.to_string();
+        assert_eq!(text(0), "pipeline overrun: an unknown amount was lost");
+        assert_eq!(text(480), "pipeline overrun: 480 frame(s) lost");
     }
 
     /// One representative per variant. The match in `next` is exhaustive, so
