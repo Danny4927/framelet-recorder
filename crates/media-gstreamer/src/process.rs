@@ -65,6 +65,9 @@ pub fn prepare_process() -> Result<ProcessStart, PolicyError> {
             registry_file: std::env::var_os(REGISTRY).unwrap_or_default().into(),
         };
         policy.check_environment(std::env::vars_os())?;
+        if !is_new_private_file(&policy.registry_file) {
+            return Err(PolicyError::Environment(REGISTRY.into()));
+        }
         return Ok(ProcessStart::Prepared(PreparedProcess(policy)));
     }
     restart(plugin_folder)
@@ -125,15 +128,28 @@ fn create_folder(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder)
 }
 
+/// The folder of `registry_file`, if [`create_private_folder`] names it so.
+fn private_folder(registry_file: &Path) -> Option<&Path> {
+    registry_file.parent().filter(|folder| {
+        folder.parent() == Some(&std::env::temp_dir())
+            && folder
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(PRIVATE_FOLDER))
+    })
+}
+
+/// Whether the cache is still to be written in a private folder. An existing
+/// one could name plugins that somebody else chose.
+fn is_new_private_file(registry_file: &Path) -> bool {
+    private_folder(registry_file).is_some_and(Path::is_dir)
+        && fs::symlink_metadata(registry_file)
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
 /// Removes the cache and its folder, but nothing that [`create_private_folder`]
 /// did not make. A leftover does no harm: no later start reads it.
 fn remove_private_folder(registry_file: &Path) {
-    let folder = registry_file.parent().filter(|folder| {
-        folder
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with(PRIVATE_FOLDER))
-    });
-    if let Some(folder) = folder {
+    if let Some(folder) = private_folder(registry_file) {
         let _ = fs::remove_file(registry_file);
         let _ = fs::remove_dir(folder);
     }
@@ -193,9 +209,11 @@ mod tests {
     use std::process::Output;
 
     use super::*;
+    use crate::plugin_policy::SYSTEM_PATH;
 
     const CHILD: &str = "process::tests::child_process";
-    const TEMPORARY: &str = if cfg!(windows) { "TEMP" } else { "TMPDIR" };
+    /// Unix reads the first; Windows prefers `TMP` over `TEMP`.
+    const TEMPORARY: [&str; 3] = ["TMPDIR", "TMP", "TEMP"];
 
     struct Folder(PathBuf);
 
@@ -243,7 +261,7 @@ mod tests {
         let Output { status, stdout, .. } = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", CHILD, "--nocapture"])
             .env("FRAMELET_TEST_START", "1")
-            .env(TEMPORARY, &temporary.0)
+            .envs(TEMPORARY.map(|name| (name, &temporary.0)))
             .envs(variables.iter().copied())
             .output()
             .unwrap();
@@ -277,6 +295,37 @@ mod tests {
         assert!(temporary.is_empty());
     }
 
+    /// Marker, plugin folder, and cache variable are right, but the cache is
+    /// not one that this start has prepared.
+    #[test]
+    fn a_restarted_process_accepts_only_its_own_new_cache() {
+        let temporary = Folder::new("cache");
+        let private = temporary.0.join(format!("{PRIVATE_FOLDER}1"));
+        fs::create_dir(&private).unwrap();
+        let start_with = |cache: &Path| {
+            start(
+                &temporary,
+                &[
+                    (RESTARTED, "1"),
+                    (SYSTEM_PATH, plugin_folder().unwrap().to_str().unwrap()),
+                    (REGISTRY, cache.to_str().unwrap()),
+                ],
+            )
+        };
+        let refused = format!("refused: unexpected GStreamer setting {REGISTRY}");
+        let foreign = start_with(&temporary.0.join(REGISTRY_FILE));
+        assert!(foreign.contains(&refused), "{foreign}");
+        let cache = private.join(REGISTRY_FILE);
+        fs::write(&cache, b"planted").unwrap();
+        let planted = start_with(&cache);
+        assert!(planted.contains(&refused), "{planted}");
+        assert_eq!(fs::read(&cache).unwrap(), b"planted");
+        // Control: the same settings with a new cache are accepted.
+        fs::remove_file(&cache).unwrap();
+        let accepted = start_with(&cache);
+        assert!(accepted.contains("prepared"), "{accepted}");
+    }
+
     #[test]
     fn only_the_own_private_folder_is_removed() {
         let temporary = Folder::new("remove");
@@ -284,8 +333,11 @@ mod tests {
         fs::write(&foreign, b"foreign").unwrap();
         remove_private_folder(&foreign);
         assert_eq!(fs::read(&foreign).unwrap(), b"foreign");
-        let own = temporary.0.join(format!("{PRIVATE_FOLDER}1"));
-        fs::create_dir(&own).unwrap();
+        let elsewhere = temporary.0.join(format!("{PRIVATE_FOLDER}1"));
+        fs::create_dir(&elsewhere).unwrap();
+        remove_private_folder(&elsewhere.join(REGISTRY_FILE));
+        assert!(elsewhere.exists());
+        let own = create_private_folder().unwrap();
         fs::write(own.join(REGISTRY_FILE), b"").unwrap();
         remove_private_folder(&own.join(REGISTRY_FILE));
         assert!(!own.exists());

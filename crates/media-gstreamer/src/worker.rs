@@ -4,7 +4,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -12,7 +11,7 @@ use framelet_core::audio_track::AudioTrack;
 use framelet_core::data_plane::{AudioPacket, AudioStream, Received};
 use framelet_core::ports::{MonotonicClock, PortError};
 
-use crate::pipeline::AudioPipeline;
+use crate::pipeline::{AudioPipeline, Interrupt};
 
 /// Upper bound for reacting to a command, an abort, or an encoder error.
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -28,7 +27,7 @@ pub enum Command {
 pub struct Worker {
     pub stream: AudioStream,
     pub commands: Receiver<Command>,
-    pub abort: Arc<AtomicBool>,
+    pub interrupt: Arc<Interrupt>,
     pub clock: Arc<dyn MonotonicClock>,
     pub origin: Duration,
     pub encoding: &'static str,
@@ -40,7 +39,7 @@ struct Recording {
     track: AudioTrack,
     /// Starts with the first presented block, which fixes the audio layout.
     pipeline: Option<AudioPipeline>,
-    /// Set when the pipeline itself failed or the recording was aborted:
+    /// Set when the pipeline itself failed, was too slow, or was aborted:
     /// finishing the file is then neither possible nor wanted.
     broken: bool,
 }
@@ -75,9 +74,9 @@ impl Recording {
     fn consume(&mut self, mut worker: Worker) -> Result<(), PortError> {
         loop {
             let received = worker.stream.recv_timeout(POLL_INTERVAL);
-            if worker.abort.load(std::sync::atomic::Ordering::Acquire) {
+            if let Err(aborted) = worker.interrupt.check_abort() {
                 self.broken = true;
-                return Err(PortError::Failed("recording aborted".into()));
+                return Err(aborted);
             }
             // Commands issued before this packet was taken apply first; the
             // track then decides by timestamp on which side a block falls.
@@ -111,7 +110,7 @@ impl Recording {
                 worker.encoding,
                 &worker.path,
                 &packet.block,
-                Arc::clone(&worker.abort),
+                Arc::clone(&worker.interrupt),
             )?);
         }
         self.encode(|pipeline| {

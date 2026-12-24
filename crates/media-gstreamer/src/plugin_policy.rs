@@ -20,7 +20,7 @@ use gstreamer as gst;
 
 use crate::format::MicrophoneFormat;
 
-const SYSTEM_PATH: &str = "GST_PLUGIN_SYSTEM_PATH_1_0";
+pub(crate) const SYSTEM_PATH: &str = "GST_PLUGIN_SYSTEM_PATH_1_0";
 pub(crate) const REGISTRY: &str = "GST_REGISTRY_1_0";
 /// Every GStreamer setting starts with this prefix, including plugin paths,
 /// the scanner program, and preset folders.

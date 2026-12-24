@@ -412,3 +412,46 @@ fn loss_reported_after_the_consumer_closed_is_ignored() {
     sink.report_lost_frames(7);
     assert_eq!(monitor.stats().lost_audio_frames, 0);
 }
+
+/// D-4, video half: a consumer that is far too slow for two seconds of video.
+#[test]
+fn a_slow_video_consumer_gets_new_frames_and_every_drop_is_counted() {
+    const FRAMES: u64 = 2_000;
+    let (mut sink, mut stream) = video_channel(8).unwrap();
+    let monitor = sink.monitor();
+    let consumer = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        loop {
+            match stream.recv_timeout(Duration::from_secs(5)) {
+                Received::Item(frame) => seen.push(frame.metadata.timestamp),
+                Received::Empty => panic!("the producer stalled"),
+                Received::Ended(_) => return seen,
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let mut slowest = Duration::ZERO;
+    for sequence in 0..FRAMES {
+        let offered = std::time::Instant::now();
+        assert_ne!(
+            sink.try_send(crate::contract::fakes::synthetic_frame(sequence)),
+            VideoDelivery::Closed
+        );
+        slowest = slowest.max(offered.elapsed());
+        assert!(monitor.stats().queued <= 8);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    drop(sink);
+    let seen = consumer.join().unwrap();
+    let stats = monitor.stats();
+    assert_eq!(stats.high_water, 8);
+    assert!(stats.dropped > FRAMES / 2, "{stats:?}");
+    let delivered = u64::try_from(seen.len()).unwrap();
+    assert_eq!(stats.delivered, delivered);
+    assert_eq!(delivered + stats.dropped, FRAMES, "{stats:?}");
+    assert!(seen.is_sorted_by(|a, b| a < b), "frames stay in order");
+    assert!(
+        slowest < Duration::from_secs(1),
+        "the producer never waits for the consumer: {slowest:?}"
+    );
+}

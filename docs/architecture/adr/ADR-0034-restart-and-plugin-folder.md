@@ -15,7 +15,7 @@ ADR-0031 allows the application to leave WAV once D-2 (its automated part) and D
 3. **Plugin folder by fixed rules, never from a setting.**
    - Linux: the first of `/usr/lib/<architecture>-linux-gnu`, `/usr/lib64`, `/usr/lib` whose `gstreamer-1.0` folder holds the core plugin.
    - Windows: the folder that belongs to the GStreamer library of the program. The library is looked for next to the program, then in `PATH`, as Windows does. Its plugins are beside it in `gstreamer-1.0` (the layout intended for D-5) or in `..\lib\gstreamer-1.0` (GStreamer's installer).
-4. **New plugin cache for every start,** in a new folder of the temporary directory that only the user can open. It is removed once GStreamer has started.
+4. **New plugin cache for every start,** in a new folder of the temporary directory that only the user can open. It is removed once GStreamer has started. The restarted process refuses a cache that already exists or lies elsewhere.
 5. **GStreamer starts on the recorder worker,** after the microphones are listed, because reading all plugins can take seconds. "Aufnahme starten" stays disabled until the format is known. The window shows the format, a warning on Windows without an AAC encoder, or why nothing can be recorded. Without GStreamer's plugins the application still opens.
 
 ## Alternatives

@@ -14,7 +14,9 @@
 //! Threading: methods are called by the application worker. `start` spawns one
 //! worker thread per recording that owns the stream; GStreamer encodes and
 //! writes on a thread of its own. `drain` and `abort` join the worker, and
-//! dropping the adapter aborts what is still running.
+//! dropping the adapter aborts what is still running. Stopping ends within a
+//! fixed time even if the encoder is too slow (ADR-0035): ten seconds for the
+//! queued audio and ten for finishing the file.
 
 mod format;
 mod pipeline;
@@ -26,7 +28,6 @@ use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread::JoinHandle;
 
@@ -43,7 +44,7 @@ pub use format::MicrophoneFormat;
 pub use plugin_policy::{MediaRuntime, PluginPolicy, PolicyError};
 pub use process::{PreparedProcess, ProcessStart, prepare_process};
 
-use pipeline::{AudioPipeline, map_io_error};
+use pipeline::{AudioPipeline, Interrupt, map_io_error};
 use worker::{Command, Worker};
 
 /// Pause/resume commands that may wait for the worker.
@@ -53,7 +54,7 @@ enum Stage {
     Prepared(AudioStream),
     Running {
         commands: SyncSender<Command>,
-        abort: Arc<AtomicBool>,
+        interrupt: Arc<Interrupt>,
         worker: JoinHandle<Result<AudioPipeline, PortError>>,
         paused: bool,
     },
@@ -148,8 +149,11 @@ fn join(worker: JoinHandle<Result<AudioPipeline, PortError>>) -> Result<AudioPip
 }
 
 fn abort_session(session: Session) {
-    if let Stage::Running { abort, worker, .. } = session.stage {
-        abort.store(true, Ordering::Release);
+    if let Stage::Running {
+        interrupt, worker, ..
+    } = session.stage
+    {
+        interrupt.abort();
         // The recording is being discarded, so its result no longer matters.
         let _ = join(worker);
     }
@@ -209,11 +213,11 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
             }
         };
         let (commands, receiver) = sync_channel(COMMAND_CAPACITY);
-        let abort = Arc::new(AtomicBool::new(false));
+        let interrupt = Arc::new(Interrupt::default());
         let worker = Worker {
             stream,
             commands: receiver,
-            abort: Arc::clone(&abort),
+            interrupt: Arc::clone(&interrupt),
             origin: clock.now(),
             clock,
             encoding,
@@ -235,7 +239,7 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
         };
         session.stage = Stage::Running {
             commands,
-            abort,
+            interrupt,
             worker,
             paused: false,
         };
@@ -256,8 +260,12 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
         match std::mem::replace(&mut session.stage, placeholder) {
             // `commands` stays alive until the worker has applied them all.
             Stage::Running {
-                worker, commands, ..
+                worker,
+                commands,
+                interrupt,
+                ..
             } => {
+                interrupt.start_drain();
                 let result = join(worker);
                 drop(commands);
                 match result {
@@ -318,3 +326,6 @@ impl Drop for GStreamerMediaPipeline {
 #[cfg(test)]
 #[path = "failure_tests.rs"]
 mod failure_tests;
+
+#[cfg(test)]
+mod load_tests;

@@ -17,7 +17,7 @@ use framelet_capture_api::SourceId;
 use crate::data_plane::{MediaSinks, StreamMonitor};
 use crate::domain::{
     AudioLoss, DomainError, RecordingConfiguration, RecordingId, RecordingSession, RecordingState,
-    Recoverability, SourceKind, SourceLossOutcome,
+    Recoverability, SourceKind, SourceLossOutcome, VideoLoss,
 };
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
@@ -543,6 +543,30 @@ impl RecordingApplication {
         Ok(())
     }
 
+    /// Records and publishes video frames the stopped captures had to
+    /// discard, if any.
+    fn record_video_loss(
+        &mut self,
+        index: usize,
+        stopped: &[StartedCapture],
+    ) -> Result<(), DomainError> {
+        let dropped_frames = stopped
+            .iter()
+            .filter(|capture| capture.kind != SourceKind::Microphone)
+            .map(|capture| capture.monitor.stats().dropped)
+            .fold(0_u64, u64::saturating_add);
+        if dropped_frames > 0 {
+            let loss = VideoLoss { dropped_frames };
+            let session = &mut self.sessions[index].session;
+            session.record_video_loss(loss)?;
+            self.ports.events.publish(RecordingEvent::VideoLost {
+                recording_id: session.id(),
+                loss,
+            });
+        }
+        Ok(())
+    }
+
     /// Leaves the temporary output of a failed recording in place and finds
     /// out what it holds. A failed look is reported as `Unknown`, never as
     /// something recoverable.
@@ -798,7 +822,9 @@ impl RecordingUseCases for RecordingApplication {
         let mut failures = Vec::new();
         let stopped = Self::stop_captures(&mut self.ports, &mut resources, &mut failures);
         // Producers are stopped, so every monitor now shows its final state.
-        let audio_loss = self.record_audio_loss(index, &stopped);
+        let media_loss = self
+            .record_audio_loss(index, &stopped)
+            .and(self.record_video_loss(index, &stopped));
         let lost = stopped
             .into_iter()
             .filter(|capture| capture.monitor.source_lost())
@@ -813,7 +839,7 @@ impl RecordingUseCases for RecordingApplication {
             let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
             return Err(self.fail_session(index, error, kept));
         }
-        if let Some(error) = losses.error.or(audio_loss.err().map(Into::into)) {
+        if let Some(error) = losses.error.or(media_loss.err().map(Into::into)) {
             let kept = Self::keep_candidate(&mut self.ports, &resources.storage);
             return Err(self.fail_session(index, error, kept));
         }

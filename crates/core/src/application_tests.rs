@@ -960,6 +960,31 @@ fn audio_loss_completes_degraded_and_is_published_before_completion() {
 }
 
 #[test]
+fn dropped_video_frames_of_all_sources_complete_degraded() {
+    let mut h = harness();
+    h.app
+        .prepare(request(65, RecordingMode::ScreenAndWebcam, false))
+        .unwrap();
+    h.app.start(id(65)).unwrap();
+    // The fake pipeline does not consume before drain: 4 frames fit each.
+    h.screen.produce(&h.screen.active().remove(0), 10);
+    h.camera.produce(&h.camera.active().remove(0), 7);
+    assert_eq!(h.app.stop(id(65)).unwrap(), RecordingState::Completed);
+    let loss = VideoLoss { dropped_frames: 9 };
+    let recorded = h.app.session(id(65)).unwrap();
+    assert_eq!(recorded.video_loss(), Some(loss));
+    assert!(recorded.is_degraded());
+    let events = h.events.history();
+    assert!(matches!(
+        &events[events.len() - 2..],
+        [
+            RecordingEvent::VideoLost { loss: published, .. },
+            RecordingEvent::Completed { .. }
+        ] if *published == loss
+    ));
+}
+
+#[test]
 fn a_recording_without_loss_is_not_degraded() {
     let mut h = harness();
     h.app

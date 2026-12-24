@@ -12,7 +12,9 @@ use std::time::Duration;
 use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind};
 
 use crate::data_plane::{AudioSink, DataPlaneError, MediaSinks, VideoSink};
-use crate::{AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability};
+use crate::{
+    AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability, VideoLoss,
+};
 
 pub use crate::settings::{LoadedSettings, RecordingSettings, SettingsError, SettingsOrigin};
 
@@ -113,6 +115,9 @@ impl std::fmt::Display for PortError {
             Self::EncoderFailed(message) => write!(formatter, "encoder failed: {message}"),
             Self::StorageFailed(message) => write!(formatter, "storage failed: {message}"),
             Self::StorageExhausted => write!(formatter, "storage exhausted"),
+            Self::PipelineOverrun { lost_frames: 0 } => {
+                write!(formatter, "pipeline overrun: an unknown amount was lost")
+            }
             Self::PipelineOverrun { lost_frames } => {
                 write!(formatter, "pipeline overrun: {lost_frames} frame(s) lost")
             }
@@ -511,6 +516,14 @@ pub enum RecordingEvent {
         /// Total loss of the session.
         loss: AudioLoss,
     },
+    /// Video frames were discarded during capture. Published like
+    /// [`Self::AudioLost`]; a completed recording is then degraded.
+    VideoLost {
+        /// Identity of the affected session.
+        recording_id: RecordingId,
+        /// Total loss of the session.
+        loss: VideoLoss,
+    },
     /// The recording was cancelled or discarded.
     Cancelled {
         /// Identity of the session that was cancelled.
@@ -594,6 +607,13 @@ mod tests {
             StorageSessionId::new("storage-1").unwrap().as_str(),
             "storage-1"
         );
+    }
+
+    #[test]
+    fn an_unknown_loss_is_not_described_as_no_loss() {
+        let text = |lost_frames| PortError::PipelineOverrun { lost_frames }.to_string();
+        assert_eq!(text(0), "pipeline overrun: an unknown amount was lost");
+        assert_eq!(text(480), "pipeline overrun: 480 frame(s) lost");
     }
 
     /// One representative per variant. The match in `next` is exhaustive, so
