@@ -345,7 +345,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0032 | GStreamer adapter for microphone recordings, inside the restarted application | Accepted |
 | ADR-0033 | Say what is left of a failed recording | Accepted |
 | ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
-| ADR-0035 | Limits when the encoder is too slow, and reporting of dropped video | Proposed |
+| ADR-0035 | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
 
 ## 10. Quality Requirements
 

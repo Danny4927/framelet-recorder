@@ -1,7 +1,7 @@
 # ADR-0035: Limits when the encoder is too slow, and reporting of dropped video
 
 - **Date:** 23 December 2026
-- **Status:** Proposed
+- **Status:** Accepted — 24 December 2026, decided by the maintainer
 - **Related:** ADR-0020, ADR-0026, ADR-0031, ADR-0032, ADR-0033, ADR-0034; REQ-FLOW-01 to REQ-FLOW-03; roadmap D-4; issue #53
 
 ## Context
