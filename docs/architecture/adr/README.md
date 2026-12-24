@@ -39,5 +39,6 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0033](ADR-0033-recoverability-of-failed-recordings.md) | Say what is left of a failed recording | Accepted; amends ADR-0021 |
 | [ADR-0034](ADR-0034-restart-and-plugin-folder.md) | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 | [ADR-0035](ADR-0035-overload-limits.md) | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
+| [ADR-0036](ADR-0036-project-licence.md) | Framelet is licensed under MIT or Apache-2.0 | Accepted |
 
 Use the next sequential identifier. Each record states context, decision, alternatives, consequences, and validation.

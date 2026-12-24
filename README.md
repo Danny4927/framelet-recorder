@@ -58,7 +58,18 @@ System audio capture is out of scope.
 
 ## License
 
-TBD. No license is granted until a license file is added.
+Licensed under either of
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT license](LICENSE-MIT)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Framelet by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+
+Third-party components keep their own licenses; see [ADR-0036](docs/architecture/adr/ADR-0036-project-licence.md). The user interface is built with Slint, used under the Slint Royalty-free License 2.0:
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
 
 ## Development workspace
 
