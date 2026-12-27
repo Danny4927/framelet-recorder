@@ -32,11 +32,13 @@ Windows has no picker that a desktop program can use without `unsafe` code, and 
 | `winsafe` 0.0.29 | Windows: titles and visibility of open windows, nothing else | MIT | safe API over Win32, about 3400 uses of `unsafe` inside; one maintainer; version below 0.1 |
 | `ashpd` 0.14.3 | Linux: portal dialog | MIT | established portal library; only the feature for screen capture is enabled |
 | `pollster` 1.0.3 | Linux: waits for the portal's answer on a worker | MIT or Apache-2.0 | was already in the lock file |
-| `zbus` 6.3.0, `zbus_macros` 6.9.0, `zbus_utils` 6.2.0 | Linux, through `ashpd`: D-Bus | MIT | second major version next to 5.19.0, which Slint's accessibility uses |
+| `zbus` 6.9.0, `zbus_macros` 6.9.0, `zbus_utils` 6.2.0 | Linux, through `ashpd`: D-Bus | MIT | second major version next to 5.19.0, which Slint's accessibility uses |
 | `zruntime` 0.2.5, `zocket` 0.2.2 | Linux, through `zbus` | MIT | from the `zbus` project; young crates with little public review |
-| `socket2` 0.6.7 | Linux, through `zbus` | MIT or Apache-2.0 | from the Rust project |
+| `windows-sys` and `windows-link` 0.101.0 | never built for Linux; `zbus` names them for Windows only | MIT or Apache-2.0 | from Microsoft |
 
-Read: licence, origin, build scripts (none in the packages above except the GStreamer bindings), and amount of `unsafe`. **Not done:** `cargo audit`, `cargo deny`, and `cargo vet` were not available on the development computer. The ten new `cargo vet` exemptions are not a review and need the maintainer's approval. No package opens a network connection: `zbus` talks to the session bus of the desktop.
+Read: licence, origin, build scripts (none in the packages above except the GStreamer bindings), and amount of `unsafe`. **Not done:** `cargo audit`, `cargo deny`, and `cargo vet` were not available on the development computer. The eleven new `cargo vet` exemptions (and the one of `zcheapstr`, moved to 1.4.0) are not a review and need the maintainer's approval. RUSTSEC-2026-0724 (26 December 2026: a message with an unknown field cuts a program off from D-Bus) is fixed in `zbus` 6.9.0, which is used here. `zbus` 5.19.0, which Slint 1.18.1 brings for accessibility, is affected too, was there before, and has no corrected version 5; it stays until Slint moves on.
+
+No package opens a network connection: `zbus` talks to the session bus of the desktop.
 
 Additional GStreamer plugins on Windows, all LGPL and from the same installer: `d3d11`, `jpeg` (uses libjpeg-turbo, BSD/IJG), and `videotestsrc`. Linux additionally needs `gstreamer1.0-pipewire`.
 

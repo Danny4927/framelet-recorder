@@ -1508,10 +1508,6 @@ criteria = "safe-to-deploy"
 version = "0.8.9"
 criteria = "safe-to-deploy"
 
-[[exemptions.socket2]]
-version = "0.6.7"
-criteria = "safe-to-deploy"
-
 [[exemptions.softbuffer]]
 version = "0.4.8"
 criteria = "safe-to-deploy"
@@ -1898,6 +1894,10 @@ criteria = "safe-to-deploy"
 version = "0.5.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.windows-link]]
+version = "0.101.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.windows-sys]]
 version = "0.48.0"
 criteria = "safe-to-deploy"
@@ -1912,6 +1912,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.windows-sys]]
 version = "0.61.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-sys]]
+version = "0.101.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-targets]]
@@ -2071,7 +2075,7 @@ version = "5.19.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
-version = "6.3.0"
+version = "6.9.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus-lockstep]]
@@ -2103,7 +2107,7 @@ version = "5.2.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.zcheapstr]]
-version = "1.2.0"
+version = "1.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zeno]]
