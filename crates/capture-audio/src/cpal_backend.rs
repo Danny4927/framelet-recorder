@@ -161,11 +161,19 @@ const fn accepted(format: SampleFormat) -> bool {
 }
 
 /// Chooses the device's default layout, at 48 kHz when the device offers it.
-fn choose(
+/// `ranges` is only asked when the default does not settle it: WASAPI probes
+/// every format there, which can take seconds and delays the recording.
+fn choose<R>(
     default: SupportedStreamConfig,
-    ranges: impl IntoIterator<Item = SupportedStreamConfigRange>,
-) -> Result<SupportedStreamConfig, PortError> {
-    let ranges: Vec<_> = ranges
+    ranges: impl FnOnce() -> Result<R, PortError>,
+) -> Result<SupportedStreamConfig, PortError>
+where
+    R: IntoIterator<Item = SupportedStreamConfigRange>,
+{
+    if default.sample_rate() == PREFERRED_RATE && accepted(default.sample_format()) {
+        return validated(default);
+    }
+    let ranges: Vec<_> = ranges()?
         .into_iter()
         .filter(|range| accepted(range.sample_format()) && range.channels() == default.channels())
         .collect();
@@ -185,6 +193,11 @@ fn choose(
                 .find_map(|range| range.try_with_sample_rate(default.sample_rate()))
         })
         .ok_or_else(|| PortError::Unsupported("microphone sample format".into()))?;
+    validated(chosen)
+}
+
+/// Rejects layouts no recording can use.
+fn validated(chosen: SupportedStreamConfig) -> Result<SupportedStreamConfig, PortError> {
     if !RATES.contains(&chosen.sample_rate()) || !(1..=MAX_CHANNELS).contains(&chosen.channels()) {
         return Err(PortError::Unsupported(format!(
             "microphone layout: {} Hz, {} channel(s)",
@@ -199,10 +212,11 @@ fn negotiate(device: &cpal::Device) -> Result<SupportedStreamConfig, PortError> 
     let default = device
         .default_input_config()
         .map_err(|error| map_error(&error))?;
-    let ranges = device
-        .supported_input_configs()
-        .map_err(|error| map_error(&error))?;
-    choose(default, ranges)
+    choose(default, || {
+        device
+            .supported_input_configs()
+            .map_err(|error| map_error(&error))
+    })
 }
 
 fn open<S>(
@@ -361,6 +375,29 @@ mod tests {
 
     fn config(channels: u16, rate: u32, format: SampleFormat) -> SupportedStreamConfig {
         range(channels, rate, rate, format).with_max_sample_rate()
+    }
+
+    fn choose(
+        default: SupportedStreamConfig,
+        ranges: impl IntoIterator<Item = SupportedStreamConfigRange>,
+    ) -> Result<SupportedStreamConfig, PortError> {
+        super::choose(default, || Ok(ranges))
+    }
+
+    /// Asking a WASAPI device for all formats takes seconds.
+    #[test]
+    fn a_suitable_default_is_used_without_asking_for_all_formats() {
+        let never = || -> Result<Vec<SupportedStreamConfigRange>, PortError> {
+            panic!("the formats must not be queried")
+        };
+        let default = config(2, 48_000, SampleFormat::F32);
+        assert_eq!(super::choose(default, never), Ok(default));
+        // The limits still apply.
+        let default = config(MAX_CHANNELS + 1, 48_000, SampleFormat::F32);
+        assert!(matches!(
+            super::choose(default, never),
+            Err(PortError::Unsupported(_))
+        ));
     }
 
     #[test]

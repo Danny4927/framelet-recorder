@@ -150,16 +150,14 @@ fn continuous_audio_is_written_unchanged() {
 }
 
 #[test]
-fn late_first_block_is_preceded_by_silence() {
+fn the_recording_begins_with_the_first_block() {
     let mut setup = setup(SharedOutput::new());
     // Starts before T0 and is therefore not part of the recording.
     send(&mut setup.sink, 950);
     send(&mut setup.sink, 1050);
     drop(setup.sink);
     setup.worker.run().unwrap();
-    let samples = setup.output.samples();
-    assert_eq!(samples[..50], [0.0; 50]);
-    assert_eq!(samples[50..], times(1050..1150));
+    assert_eq!(setup.output.samples(), times(1050..1150));
 }
 
 #[test]

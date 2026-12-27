@@ -347,6 +347,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 | ADR-0035 | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
 | ADR-0036 | Framelet is licensed under MIT or Apache-2.0 | Accepted |
+| ADR-0037 | A microphone recording begins with its first audio | Proposed |
 
 ## 10. Quality Requirements
 
@@ -422,7 +423,7 @@ Implementation sequencing and phase exit criteria are defined in [Implementation
 | Pause segment | Half-open monotonic interval `[start, end)` excluded from presentation time |
 | PTS (presentation timestamp) | Active nanoseconds since T0 with all pause segments removed |
 | Discontinuity | Pause-excluded gap between consecutive samples of a stream that exceeds the configured threshold |
-| Audio track | The one unbroken run of sample frames of a recording; decides silence and overlap for every captured block |
+| Audio track | The one unbroken run of sample frames of a recording; begins with the first presented audio, not at T0; decides silence and overlap for every captured block |
 | Port | Application-owned interface for an external capability |
 | Contract suite | Adapter-agnostic test functions that fakes and real adapters of one port must both pass |
 | Closed output | Media pipeline's proof that the writer for an output target has closed; required to publish |

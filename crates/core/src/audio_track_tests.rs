@@ -61,18 +61,57 @@ fn continuous_blocks_follow_each_other() {
 }
 
 #[test]
-fn first_block_is_placed_by_its_timestamp() {
+fn the_track_begins_with_the_first_block_after_t0() {
     let mut track = track();
     assert_eq!(place(&mut track, &packet(950)), None, "before T0");
     assert_eq!(track.format(), None);
-    assert_eq!(place(&mut track, &packet(1050)), Some((50, 0)));
-    assert_eq!(track.frames(), 150);
+    assert_eq!(place(&mut track, &packet(1050)), Some((0, 0)));
+    assert_eq!(track.frames(), 100);
+}
+
+/// Regression: a microphone that took seconds to open left as many seconds of
+/// silence at the beginning of the recording.
+#[test]
+fn waiting_for_the_device_is_not_part_of_the_track() {
+    let mut track = track();
+    assert_eq!(place(&mut track, &packet(4500)), Some((0, 0)));
+    assert_eq!(place(&mut track, &packet(4600)), Some((0, 0)));
+    // Later losses and pauses are measured from the first block.
+    assert_eq!(place(&mut track, &after_loss(4900)), Some((200, 0)));
+    track.pause(ms(5000)).unwrap();
+    track.resume(ms(6000)).unwrap();
+    assert_eq!(place(&mut track, &packet(6000)), Some((0, 0)));
+    assert_eq!(track.frames(), 600);
+    // 60 s - 4.5 s, the pause aside, plus one second of slack.
+    assert_eq!(track.trailing_silence(u64::MAX, NOW), Ok(55_900));
+}
+
+#[test]
+fn a_pause_before_the_first_block_leaves_no_silence() {
+    let mut track = track();
+    track.pause(ms(1500)).unwrap();
+    track.resume(ms(2500)).unwrap();
+    assert_eq!(place(&mut track, &packet(2000)), None);
+    assert_eq!(place(&mut track, &packet(3000)), Some((0, 0)));
+    assert_eq!(track.frames(), 100);
+}
+
+#[test]
+fn loss_before_the_first_block_is_still_silence() {
+    let mut delayed = track();
+    assert_eq!(place(&mut delayed, &after_loss(4000)), Some((100, 0)));
+    assert_eq!(delayed.frames(), 200);
+    // It never reaches back before T0.
+    assert_eq!(place(&mut track(), &after_loss(1050)), Some((50, 0)));
 }
 
 #[test]
 fn differences_up_to_five_milliseconds_are_jitter() {
-    assert_eq!(place(&mut track(), &packet(1005)), Some((0, 0)));
-    assert_eq!(place(&mut track(), &packet(1006)), Some((6, 0)));
+    for (start, expected) in [(1105, (0, 0)), (1106, (6, 0))] {
+        let mut track = track();
+        place(&mut track, &packet(1000));
+        assert_eq!(place(&mut track, &after_loss(start)), Some(expected));
+    }
 
     // The same tolerance applies to an overlap after a pause.
     for (pause, expected) in [(1095, (0, 0)), (1094, (0, 6))] {
@@ -233,7 +272,7 @@ fn unmarked_gap_is_an_error() {
 
 #[test]
 fn implausible_blocks_are_errors() {
-    assert_eq!(place(&mut track(), &packet(61_000)), Some((60_000, 0)));
+    assert_eq!(place(&mut track(), &packet(61_000)), Some((0, 0)));
     assert_eq!(
         track().place(&packet(61_001), NOW),
         Err(AudioTrackError::FutureTimestamp)
