@@ -38,7 +38,7 @@ Rows changed on 23 December 2026 for the Phase C microphone slice (ADR-0026 to A
 | REQ-TIME-05 | Long-recording sync and bounded memory (Spec §6.2, arc42 Q-07) | G | Soak evidence | — | real-device-validated | open |
 | REQ-TIME-06 | Source timestamps preserved where possible (Spec §6.2) | E | Adapter test | — | automated-tested | open |
 | REQ-TIME-07 | Variable frame rate and dropped frames handled on the timeline (Spec §6.2) | E | Property test + stress test | — | automated-tested | open |
-| REQ-TIME-08 | Audio sample position and timestamps stay consistent (Spec §6.2) | C | Unit + output inspection | `framelet_core::audio_track::tests::paused_audio_is_absent_and_the_track_stays_continuous`, `framelet_core::audio_track::tests::pause_inside_a_block_keeps_the_active_duration`, `framelet_media_gstreamer::recording::pause_is_removed_and_loss_is_silent`, `framelet_capture_audio::tests::timestamps_increase_even_if_the_device_clock_does_not` | automated-tested | automated-tested |
+| REQ-TIME-08 | Audio sample position and timestamps stay consistent (Spec §6.2) | C | Unit + output inspection | `framelet_core::audio_track::tests::paused_audio_is_absent_and_the_track_stays_continuous`, `framelet_core::audio_track::tests::pause_inside_a_block_keeps_the_active_duration`, `framelet_core::audio_track::tests::waiting_for_the_device_is_not_part_of_the_track`, `framelet_media_gstreamer::recording::pause_is_removed_and_loss_is_silent`, `framelet_capture_audio::tests::timestamps_increase_even_if_the_device_clock_does_not` | automated-tested | automated-tested |
 | REQ-TIME-09 | Clock drift between sources detected (Spec §6.2) | G | Synthetic timeline test + soak evidence | — | real-device-validated | open |
 
 ## Backpressure and data plane

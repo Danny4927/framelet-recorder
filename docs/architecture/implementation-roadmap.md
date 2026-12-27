@@ -220,7 +220,7 @@ Exit criteria and proof:
 | E-1 | Slice Definition of Done met | [ ] Checklist linked in each slice PR |
 | E-2 | Frame validation is total | [ ] Tests for zero/oversized dimensions, short buffers, stride mismatch, unsupported formats, arithmetic overflow; fuzz or property tests on the conversion function |
 | E-3 | Cancel and deny are distinct | [ ] Adapter contract test with scripted portal/OS responses; evidence record of both on real desktops |
-| E-4 | A/V sync with microphone | [ ] Evidence record: clap/flash test or timecode overlay, measured offset < 100 ms at start and end of a 10-minute recording |
+| E-4 | A/V sync with microphone | [ ] Evidence record: clap/flash test or timecode overlay, measured offset < 100 ms at start and end of a 10-minute recording; the common beginning of audio and video is decided first, because `AudioTrack` begins with the first audio ([ADR-0037](adr/ADR-0037-recording-begins-with-first-audio.md)) |
 | E-5 | Real platforms | [ ] E1: evidence records for GNOME and KDE Wayland; E2: Windows 10 and 11; display and window capture each |
 | E-6 | No permission bypass, no first-party unsafe | [ ] Review; `check-architecture.py`; dependency review record |
 | E-7 | Video overload is bounded and shown | [ ] D-4 repeated with the real video encoder: queue high-water ≤ capacity, stop within the bound of [ADR-0035](adr/ADR-0035-overload-limits.md); UI test that dropped frames appear as a warning (REQ-FLOW-02) |
