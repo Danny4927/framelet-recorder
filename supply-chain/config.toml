@@ -1882,6 +1882,10 @@ criteria = "safe-to-deploy"
 version = "0.59.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.windows-link]]
+version = "0.101.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.windows-numerics]]
 version = "0.3.1"
 criteria = "safe-to-deploy"
@@ -1892,10 +1896,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.windows-strings]]
 version = "0.5.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.windows-link]]
-version = "0.101.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-sys]]
