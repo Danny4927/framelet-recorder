@@ -96,6 +96,22 @@ fn a_pause_before_the_first_block_leaves_no_silence() {
     assert_eq!(track.frames(), 100);
 }
 
+/// The beginning is measured in active time: earlier pauses neither lengthen
+/// nor hide the marked loss.
+#[test]
+fn loss_after_several_pauses_before_the_first_block_keeps_its_length() {
+    let mut track = track();
+    for (pause, resume) in [(1500, 2000), (2500, 3000)] {
+        track.pause(ms(pause)).unwrap();
+        track.resume(ms(resume)).unwrap();
+    }
+    assert_eq!(place(&mut track, &after_loss(4000)), Some((100, 0)));
+    assert_eq!(place(&mut track, &packet(4100)), Some((0, 0)));
+    // Later loss is still placed by its timestamp.
+    assert_eq!(place(&mut track, &after_loss(4400)), Some((200, 0)));
+    assert_eq!(track.frames(), 600);
+}
+
 #[test]
 fn loss_before_the_first_block_is_still_silence() {
     let mut delayed = track();

@@ -27,11 +27,11 @@ The user sees "recording" only after the device was opened, so the silence stood
 
 ## Limits
 
-- The rule is valid for recordings with one audio source. With video, audio and video need a common beginning (REQ-TIME-04); Phase E has to decide it.
+- The rule is meant for microphone-only recordings, the only mode the media pipelines accept today. `AudioTrack` does not know the mode, so it would apply the rule to the microphone of every mode. With video, that would shift audio against video by the time the microphone needs to open. Phase E has to decide the common beginning before it uses `AudioTrack` with video (REQ-TIME-04, roadmap E-4).
 - The time to open the device is shorter but not zero, and it is not limited on WASAPI.
 
 ## Validation
 
-- `framelet_core::audio_track::tests::waiting_for_the_device_is_not_part_of_the_track`, `the_track_begins_with_the_first_block_after_t0`, `a_pause_before_the_first_block_leaves_no_silence`, `loss_before_the_first_block_is_still_silence`
+- `framelet_core::audio_track::tests::waiting_for_the_device_is_not_part_of_the_track`, `the_track_begins_with_the_first_block_after_t0`, `a_pause_before_the_first_block_leaves_no_silence`, `loss_before_the_first_block_is_still_silence`, `loss_after_several_pauses_before_the_first_block_keeps_its_length`
 - `framelet_capture_audio::cpal_backend::tests::a_suitable_default_is_used_without_asking_for_all_formats`
 - `a_slow_microphone_leaves_no_silence_at_the_start` in `crates/media-gstreamer/tests/recording.rs`
