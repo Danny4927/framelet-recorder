@@ -1,4 +1,4 @@
-; Installer for Framelet (ADR-0040). Build with:
+; Installer for Framelet (ADR-0041). Build with:
 ;   ISCC /DVersion=0.1.0 /DStage=<folder made by stage.ps1> /O<output folder> framelet.iss
 #ifndef Version
   #error Version is missing

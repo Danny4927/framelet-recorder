@@ -124,7 +124,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
 
-  # Installable packages (roadmap D-5, ADR-0040). Not signed and not released;
+  # Installable packages (roadmap D-5, ADR-0041). Not signed and not released;
   # a clean machine and a real device are still a manual check.
   package-linux:
     runs-on: ubuntu-24.04

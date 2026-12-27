@@ -1,4 +1,4 @@
-# GStreamer plugins Framelet ships on Windows (ADR-0031, ADR-0037, ADR-0040).
+# GStreamer plugins Framelet ships on Windows (ADR-0031, ADR-0038, ADR-0041).
 # One name per line; nothing else is copied. What each one is needed for:
 coreelements       # queue, filesink, capsfilter
 app                # appsrc, appsink

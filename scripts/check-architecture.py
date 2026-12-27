@@ -20,7 +20,7 @@ FORBIDDEN_CORE_REFERENCES = (
 SERIALIZATION_DEPENDENCIES = frozenset({"serde", "serde_core", "serde_derive", "toml"})
 SERIALIZATION_ADAPTER = ROOT / "crates/settings/Cargo.toml"
 # The media backend is confined to two adapter crates: one encodes, the other
-# reads screens and cameras (ADR-0018, ADR-0031, ADR-0037). The isolated evaluation is outside the production workspace. The list names known
+# reads screens and cameras (ADR-0018, ADR-0031, ADR-0038). The isolated evaluation is outside the production workspace. The list names known
 # packages: extend it when a new codec, muxer, or backend crate appears.
 MEDIA_BACKEND_DEPENDENCY = re.compile(
     r"^(gstreamer|gst-plugin|glib|gobject-sys|gio|ffmpeg|rsmpeg|rusty_ffmpeg|libav"
@@ -32,7 +32,7 @@ MEDIA_BACKEND_ADAPTERS = (
 )
 MEDIA_BACKEND_EVALUATION = "poc/media-gstreamer/Cargo.toml"
 # Windows and portal calls for screen selection stay in the capture adapter, so
-# no other crate asks the system for pictures (ADR-0037).
+# no other crate asks the system for pictures (ADR-0038).
 SCREEN_SELECTION_DEPENDENCIES = frozenset({"ashpd", "winsafe"})
 SCREEN_SELECTION_ADAPTER = "crates/capture-gstreamer/Cargo.toml"
 
@@ -256,7 +256,7 @@ def screen_selection_violations(root: Path) -> list[str]:
 def check_screen_selection_confined() -> None:
     violations = screen_selection_violations(ROOT)
     if violations:
-        fail("; ".join(violations) + f"; it belongs to {SCREEN_SELECTION_ADAPTER} (ADR-0037)")
+        fail("; ".join(violations) + f"; it belongs to {SCREEN_SELECTION_ADAPTER} (ADR-0038)")
     print("Screen selection dependencies are confined to the capture adapter.")
 
 
@@ -265,7 +265,7 @@ def check_media_backend_confined() -> None:
     if violations:
         fail(
             "; ".join(violations)
-            + f"; the media backend belongs to {' and '.join(MEDIA_BACKEND_ADAPTERS)} (ADR-0031, ADR-0037)"
+            + f"; the media backend belongs to {' and '.join(MEDIA_BACKEND_ADAPTERS)} (ADR-0031, ADR-0038)"
         )
     print("Media backend dependencies are confined to the media and capture adapters.")
 

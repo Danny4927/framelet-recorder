@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Collects everything Framelet needs on Windows in one folder (ADR-0040).
+Collects everything Framelet needs on Windows in one folder (ADR-0041).
 
 .DESCRIPTION
 Copies the program, the GStreamer plugins listed in plugins.txt, every library

@@ -80,7 +80,7 @@ Start the application with `cargo run -p framelet-desktop`. On Linux, building a
 Framelet also needs GStreamer at run time and uses only the plugins that belong to it (ADR-0034):
 
 - **Linux:** the plugin packages "base" and "good" of the distribution; on Ubuntu `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good`. Screen recording also needs `gstreamer1.0-pipewire` and the portal of the desktop, for example `xdg-desktop-portal-gnome` or `xdg-desktop-portal-kde`.
-- **Windows:** the `bin` folder of the GStreamer installation in `PATH`. The installer brings the needed files along (ADR-0040).
+- **Windows:** the `bin` folder of the GStreamer installation in `PATH`. The installer brings the needed files along (ADR-0041).
 
 Requires Rust 1.92 or newer.
 

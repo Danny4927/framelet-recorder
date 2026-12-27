@@ -54,7 +54,7 @@ The exact package name and command are provisional until the package is publishe
 
 ## State on 27 December 2026
 
-`packaging/linux/` holds a PKGBUILD that builds from a checkout, the desktop entry, and a script for a Debian package ([ADR-0040](architecture/adr/ADR-0040-packages.md)). The PKGBUILD has not been built yet, and nothing is published. The package needs `gst-plugin-pipewire` for screen recording.
+`packaging/linux/` holds a PKGBUILD that builds from a checkout, the desktop entry, and a script for a Debian package ([ADR-0041](architecture/adr/ADR-0041-packages.md)). The PKGBUILD has not been built yet, and nothing is published. The package needs `gst-plugin-pipewire` for screen recording.
 
 ## Readiness gate
 

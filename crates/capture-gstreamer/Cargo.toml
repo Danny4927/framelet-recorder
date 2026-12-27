@@ -9,17 +9,17 @@ license.workspace = true
 framelet-core = { path = "../core", version = "0.1.0" }
 framelet-capture-api = { path = "../capture-api", version = "0.1.0" }
 # The media runtime approved in ADR-0031, here as a source of pictures
-# (ADR-0037).
+# (ADR-0038).
 gstreamer = "=0.25.4"
 gstreamer-app = "=0.25.2"
 gstreamer-video = "=0.25.4"
 
-# Reviewed in ADR-0037: lists the open windows; everything else about screens
+# Reviewed in ADR-0038: lists the open windows; everything else about screens
 # comes from GStreamer.
 [target.'cfg(windows)'.dependencies]
 winsafe = { version = "=0.0.29", features = ["dwm", "user"] }
 
-# Reviewed in ADR-0037: asks the desktop portal for a screen or window.
+# Reviewed in ADR-0038: asks the desktop portal for a screen or window.
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "=0.14.3", default-features = false, features = ["async-io", "screencast"] }
 pollster = "=1.0.3"

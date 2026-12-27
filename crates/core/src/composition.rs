@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! Picture geometry of a video recording: output size, quality, and the
-//! camera bubble of screen + webcam recordings (ADR-0038).
+//! camera bubble of screen + webcam recordings (ADR-0039).
 //!
 //! Pure integer arithmetic on sizes and rectangles, so every media adapter
 //! places the same pictures at the same pixels. No pixels are touched here.

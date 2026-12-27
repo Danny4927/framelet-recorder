@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Puts captured pictures onto the canvas of a video (ADR-0038).
+//! Puts captured pictures onto the canvas of a video (ADR-0039).
 //!
 //! Works on BGRA pixels in main memory with integers only, so the result is
 //! the same on every computer. Where a picture belongs is decided by the core

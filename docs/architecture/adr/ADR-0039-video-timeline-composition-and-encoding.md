@@ -1,4 +1,4 @@
-# ADR-0038: Video timeline, camera bubble, and video encoding
+# ADR-0039: Video timeline, camera bubble, and video encoding
 
 - **Date:** 27 December 2026
 - **Status:** Proposed

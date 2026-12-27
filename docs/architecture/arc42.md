@@ -4,7 +4,7 @@
 **Date:** 27 December 2026  
 **Status:** Proposed architecture; capture and media technology choices remain subject to PoC gates.
 
-> This document describes the MVP architecture. All four modes are implemented end to end: microphone through CPAL, screens, windows, and cameras through GStreamer (ADR-0037), composition and encoding (ADR-0038), transactional storage with recovery (ADR-0039), settings, and the Slint UI. All modes have been run on one Windows 11 computer ([evidence](../verification/evidence/2026-12-27-windows-all-modes.md)); on Linux only the microphone mode has been run, with a virtual device. ADR-0037 to ADR-0040 are proposed and not accepted yet.
+> This document describes the MVP architecture. All four modes are implemented end to end: microphone through CPAL, screens, windows, and cameras through GStreamer (ADR-0038), composition and encoding (ADR-0039), transactional storage with recovery (ADR-0040), settings, and the Slint UI. All modes have been run on one Windows 11 computer ([evidence](../verification/evidence/2026-12-27-windows-all-modes.md)); on Linux only the microphone mode has been run, with a virtual device. ADR-0038 to ADR-0041 are proposed and not accepted yet.
 
 ## 1. Introduction and Goals
 
@@ -59,7 +59,7 @@ flowchart LR
 ~~~
 
 External interfaces:
-- Windows screen, window, and camera interfaces: used through GStreamer (ADR-0037). Windows offers no picker that is usable without `unsafe` code, so Framelet lists screens and windows itself.
+- Windows screen, window, and camera interfaces: used through GStreamer (ADR-0038). Windows offers no picker that is usable without `unsafe` code, so Framelet lists screens and windows itself.
 - XDG Desktop Portal + PipeWire: Wayland selection, permission, and streams; portal consent is authoritative.
 - X11: not supported; screen modes are reported as unavailable without Wayland.
 - Camera/microphone devices: hot-unplug, unsupported formats, and permission changes are expected.
@@ -97,10 +97,10 @@ Framelet is a single desktop application. The core contains the Recording bounde
 | `crates/core` | Recording domain aggregate, recording settings value objects (`settings`), picture geometry (`composition`), the picture sequence of a video (`video_track`), application use cases including `recovery`, ports, core-owned bounded data plane (`data_plane`), typed events/errors; with the `contract-tests` feature, shared port contract suites and fakes (`contract`) | capture-api contracts and standard library |
 | `crates/capture-api` | Backend-neutral source descriptors and validated owned media blocks | Standard library |
 | `crates/capture-audio` | Microphone adapter over CPAL: device list without outputs or loopbacks, format negotiation, real-time-safe callback ring, worker, loss and disconnect detection (ADR-0028) | Core microphone port and data plane, capture-api; `cpal` |
-| `crates/capture-gstreamer` | Screens, windows, cameras, and the camera preview: device lists, choice of a camera format, portal dialog on Linux, owned and checked frames, one thread per open device (ADR-0037) | Core screen, camera, and preview ports and data plane, capture-api; `gstreamer`; `winsafe` on Windows, `ashpd` on Linux |
+| `crates/capture-gstreamer` | Screens, windows, cameras, and the camera preview: device lists, choice of a camera format, portal dialog on Linux, owned and checked frames, one thread per open device (ADR-0038) | Core screen, camera, and preview ports and data plane, capture-api; `gstreamer`; `winsafe` on Windows, `ashpd` on Linux |
 | `crates/media-wav` | Former interim WAV/RF64 pipeline (ADR-0027); no longer part of the application (ADR-0034) | Core media port, data plane, and timeline; capture-api |
-| `crates/media-gstreamer` | Encodes all modes: H.264 and AAC in MP4 on Windows, VP9 and Opus in WebM elsewhere (ADR-0030, ADR-0032, ADR-0038); composes screen and camera in main memory. Only this crate and `capture-gstreamer` may depend on GStreamer (`scripts/check-architecture.py`); they do not know each other. Also restarts the application under the plugin rules and finds the plugin folder (ADR-0034) | Core media port and data plane, capture-api |
-| `crates/storage` | Temp output reservation, publication of a closed output, abort; finding, restoring, and discarding interrupted recordings (ADR-0039) | Core storage and recovery ports; core `contract-tests` for its tests only |
+| `crates/media-gstreamer` | Encodes all modes: H.264 and AAC in MP4 on Windows, VP9 and Opus in WebM elsewhere (ADR-0030, ADR-0032, ADR-0039); composes screen and camera in main memory. Only this crate and `capture-gstreamer` may depend on GStreamer (`scripts/check-architecture.py`); they do not know each other. Also restarts the application under the plugin rules and finds the plugin folder (ADR-0034) | Core media port and data plane, capture-api |
+| `crates/storage` | Temp output reservation, publication of a closed output, abort; finding, restoring, and discarding interrupted recordings (ADR-0040) | Core storage and recovery ports; core `contract-tests` for its tests only |
 | `crates/settings` | TOML settings file adapter (`TomlSettingsFile`): platform location, schema v1 mapping to core settings types, validated load with typed fallback to defaults, atomic save (ADR-0023); default videos folder (ADR-0029) | Core settings port; `serde`, `toml` (the only crate allowed to use them), `known-folders` on Windows; core `contract-tests` for its tests only |
 | `crates/folder-dialog` | Native folder selection (ADR-0029) | Core directory picker port; `rfd` |
 | `poc/*` | Isolated, opt-in technology evaluations | Evaluation-only dependencies; never imported by core |
@@ -185,9 +185,9 @@ The initial MVP is one bounded context: **Recording**. Split additional bounded 
 | Microphone capture | Production adapter `crates/capture-audio` (CPAL 0.18.2) passes the capture contract suite with a scripted device and records from a virtual PipeWire microphone. Real devices and Windows not run. The PoC remains for diagnostics |
 | core | Split into `domain` (Recording aggregate, source-requirement and source-loss invariants), `ports` (granular outbound contracts), `data_plane` (bounded sinks/streams with the video-drop and audio-discontinuity policy), `timeline`, and `application` (use cases). The application service orchestrates exclusively through the granular ports with typed `CapabilityFailure` errors and publishes lifecycle events (ADR-0017); capture adapters feed core-owned sinks created by the media pipeline at prepare, the output target flows from the storage reservation to the media pipeline, and publication requires the media pipeline's `ClosedOutput` (ADR-0020, ADR-0021). Shared contract suites and fakes live in `contract` behind the `contract-tests` feature. The settings port returns usable settings plus a typed origin and saves atomically (ADR-0023). The `RecordingSettingsApplication` use case loads settings once and resolves the output location (ADR-0023, C2 composition). Repository/metrics/clock use remain open (roadmap A6) |
 | Media pipeline/compositing/encoding | `crates/media-gstreamer` encodes all modes. Golden frames cover the composition, and tests with the real encoder cover pauses, sound, a changing window size, and the end of a recording. Playback in two players and long runs are open |
-| Storage/recovery | `framelet-storage` adapter implements exclusive temp reservation, no-replace atomic publication where hard links are supported, abort, and non-destructive orphan discovery. All filesystem calls pass through a crate-private `FileOperations` seam used for adapter-level fault-injection tests (ADR-0014); real NTFS/ext4/btrfs fault runs remain open. Reservations carry the output target for the media pipeline; publication requires the matching `ClosedOutput`; abort is idempotent (ADR-0021). The adapter passes the shared storage contract suites (`crates/storage/tests/contract.rs`). Interrupted recordings are found, restored, and discarded through the core port `RecordingRecoveryPort` (ADR-0039) |
+| Storage/recovery | `framelet-storage` adapter implements exclusive temp reservation, no-replace atomic publication where hard links are supported, abort, and non-destructive orphan discovery. All filesystem calls pass through a crate-private `FileOperations` seam used for adapter-level fault-injection tests (ADR-0014); real NTFS/ext4/btrfs fault runs remain open. Reservations carry the output target for the media pipeline; publication requires the matching `ClosedOutput`; abort is idempotent (ADR-0021). The adapter passes the shared storage contract suites (`crates/storage/tests/contract.rs`). Interrupted recordings are found, restored, and discarded through the core port `RecordingRecoveryPort` (ADR-0040) |
 | Settings | `framelet-settings` adapter stores `settings.toml` (schema v1) at the platform location, rejects malformed, unknown-version, and out-of-range files with typed errors while returning defaults and leaving the file untouched, and saves through temp file + rename with fault-injection tests at every step (ADR-0023, Accepted). It passes the shared settings contract suite (`crates/settings/tests/contract.rs`). Constructed in `apps/desktop/src/main.rs` (an unresolvable location injects a private fallback port that loads defaults with `LocationUnavailable`); load runs on a startup worker, every settings error is shown in the SPEICHERORT box with line and file path, and the UI saves every choice that belongs to the settings |
-| Platform packaging | Scripts for a Windows installer and a Debian package, built and installed by CI, and a PKGBUILD for Arch Linux (ADR-0040). The collected Windows folder has recorded all modes; clean computers and signatures are open |
+| Platform packaging | Scripts for a Windows installer and a Debian package, built and installed by CI, and a PKGBUILD for Arch Linux (ADR-0041). The collected Windows folder has recorded all modes; clean computers and signatures are open |
 
 ## 6. Runtime View
 
@@ -222,7 +222,7 @@ sequenceDiagram
   Core-->>UI: Recording state and metrics
 ~~~
 
-The screen source is selected through `ScreenCapturePort::select` before storage or media are touched; on Linux this shows the dialog of the desktop, on Windows it returns the entry chosen in the window. In a video recording the first picture of every source decides when the recording begins (ADR-0038). Cancellation must not start capture or create a falsely completed output. If the prepared sinks do not match the configuration, the core aborts media and storage and reports a typed media-pipeline failure.
+The screen source is selected through `ScreenCapturePort::select` before storage or media are touched; on Linux this shows the dialog of the desktop, on Windows it returns the entry chosen in the window. In a video recording the first picture of every source decides when the recording begins (ADR-0039). Cancellation must not start capture or create a falsely completed output. If the prepared sinks do not match the configuration, the core aborts media and storage and reports a typed media-pipeline failure.
 
 ### 6.2 Stop and finalize
 
@@ -261,7 +261,7 @@ A capture adapter that loses its device calls `report_source_lost` on its sink, 
 
 ## 7. Deployment View
 
-One installed desktop process; no daemon or helper service. At its start the application replaces itself once with a process whose environment allows one GStreamer plugin folder (ADR-0034); on Windows the first process ends after starting the second. The application needs GStreamer at run time: the distribution's packages on Linux, the folder `gstreamer-1.0` next to the program on Windows (ADR-0040). The isolated media evaluation currently requires a separately installed GStreamer runtime and plugins; this native dependency is intentionally excluded from production application packages.
+One installed desktop process; no daemon or helper service. At its start the application replaces itself once with a process whose environment allows one GStreamer plugin folder (ADR-0034); on Windows the first process ends after starting the second. The application needs GStreamer at run time: the distribution's packages on Linux, the folder `gstreamer-1.0` next to the program on Windows (ADR-0041). The isolated media evaluation currently requires a separately installed GStreamer runtime and plugins; this native dependency is intentionally excluded from production application packages.
 
 - Windows: executable plus explicitly packaged and reviewed runtime dependencies. The native title bar and caption buttons remain OS-owned; on Windows 11 build 22000+, the desktop shell sets title background, title text, and border colors through Winit. Older Windows versions retain the system title-bar appearance.
 - Linux Wayland: executable plus documented portal/PipeWire integration and runtime dependencies.
@@ -296,7 +296,7 @@ Explicit user action and OS-mediated permissions; no network or telemetry. Never
 
 Output directories must be absolute and free of `..`. File names come only from the recording identity, a counter, and a validated extension, never from device names or metadata. Temporary files are created exclusively and, on Unix, with mode `0600`, which the published file keeps because it is the same file. On Windows files inherit the access list of the chosen folder; below the user profile that is the user, administrators, and the system. A symbolic link in place of a temporary file or a final name is never followed or replaced.
 
-A recording exists under its final name only after it was closed, flushed, and linked. A crash before that leaves the `.framelet-pending-*.part` file, a crash after linking leaves the complete recording and possibly the temporary name of the same file. Framelet lists interrupted recordings at startup; the user restores or discards them, and nothing happens by itself (ADR-0039). While recording, the file is written in pieces of about one second without buffering, so it is playable up to about the last second (ADR-0031). The adapter does not flush the directory entry: after a **power loss** a recording published moments before may be missing or appear under its temporary name, depending on the file system. This has not been tested on real file systems.
+A recording exists under its final name only after it was closed, flushed, and linked. A crash before that leaves the `.framelet-pending-*.part` file, a crash after linking leaves the complete recording and possibly the temporary name of the same file. Framelet lists interrupted recordings at startup; the user restores or discards them, and nothing happens by itself (ADR-0040). While recording, the file is written in pieces of about one second without buffering, so it is playable up to about the last second (ADR-0031). The adapter does not flush the directory entry: after a **power loss** a recording published moments before may be missing or appear under its temporary name, depending on the file system. This has not been tested on real file systems.
 
 A second Framelet process does not list the file of a running recording: on Windows the open file refuses exclusive access, elsewhere the recording holds an advisory lock. On file systems without locks this protection is missing.
 
@@ -354,10 +354,10 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 | ADR-0035 | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
 | ADR-0036 | Framelet is licensed under MIT or Apache-2.0 | Accepted |
-| ADR-0037 | Capture screens, windows, and cameras with GStreamer | Proposed |
-| ADR-0038 | Video timeline, camera bubble, and video encoding | Proposed |
-| ADR-0039 | Restore or discard interrupted recordings | Proposed |
-| ADR-0040 | Packages for Windows and Linux | Proposed |
+| ADR-0038 | Capture screens, windows, and cameras with GStreamer | Proposed |
+| ADR-0039 | Video timeline, camera bubble, and video encoding | Proposed |
+| ADR-0040 | Restore or discard interrupted recordings | Proposed |
+| ADR-0041 | Packages for Windows and Linux | Proposed |
 
 ## 10. Quality Requirements
 
@@ -399,15 +399,15 @@ SPECIFICATION.md contains performance targets. Publish measurements only with ha
 | Sink lock contention or misuse from an audio callback | Glitches or priority inversion | `try_send` is documented as worker-only; callbacks keep the SPSC ring (ADR-0009); measure contention under D-4 load |
 | Source-loss polling latency | Late reaction to an unplugged device | Phase C fixes and measures the cadence (target ≤ 100 ms); revisit push notification if needed (ADR-0020) |
 | Continuing without a lost optional microphone produces a degraded recording | User may not notice missing audio | Loss is published and recorded on the aggregate; degraded completion must be shown in the UI (Phase C, REQ-ERR-06) |
-| Windows screen capture has no system picker and no border around the recorded screen | Weaker sign of a running recording than on Linux | The window shows the recording; capture starts only after an explicit click (ADR-0037) |
+| Windows screen capture has no system picker and no border around the recorded screen | Weaker sign of a running recording than on Linux | The window shows the recording; capture starts only after an explicit click (ADR-0038) |
 | Patent terms for H.264/AAC through Media Foundation are not confirmed | MP4 on Windows might need a licence or another format | Framelet bundles no H.264 or AAC encoder; legal check before release; WebM works on Windows as fallback (ADR-0030) |
-| Licence notices are incomplete | Binaries must not be distributed yet | The Windows package holds the texts of GStreamer; those of the Rust packages are still missing (ADR-0040) |
+| Licence notices are incomplete | Binaries must not be distributed yet | The Windows package holds the texts of GStreamer; those of the Rust packages are still missing (ADR-0041) |
 | A process crash destroys a normal MP4 recording | Whole recording lost | Observed in the B3 runs; fragmented MP4 and WebM stay readable (ADR-0030); Phase D writes MP4 fragmented |
 | The Linux capture code was written without a Linux desktop | Screen or webcam modes may fail there | CI compiles it and runs the scripted tests; E-5 and F-5 need real GNOME and KDE runs before Linux video is claimed |
 | One invalid settings value resets all settings to defaults | User loses preferences until the file is fixed | File is preserved, error names the line or rule; whole-file rejection is a deliberate ADR-0023 decision, confirmed at acceptance |
 | `APPDATA`/`HOME` missing or redirected | Settings location unavailable | Typed `LocationUnavailable` with defaults; revisit a Known Folder lookup if observed (ADR-0023 alternatives) |
-| A restored MP4 file has no complete index | Players may show a wrong length | Documented (ADR-0039); rewriting the file would be a new feature |
-| New native dependencies (`cpal`, `pipewire`, `rfd`, `winsafe`, `ashpd`, `zbus` 6 with `zruntime` and `zocket`) are unaudited | Undetected defect or malicious code in a crate with device access | Exact version pins, RustSec checks, exemptions approved by the maintainer (ADR-0028; those of ADR-0037 are proposed); replace them by audits |
+| A restored MP4 file has no complete index | Players may show a wrong length | Documented (ADR-0040); rewriting the file would be a new feature |
+| New native dependencies (`cpal`, `pipewire`, `rfd`, `winsafe`, `ashpd`, `zbus` 6 with `zruntime` and `zocket`) are unaudited | Undetected defect or malicious code in a crate with device access | Exact version pins, RustSec checks, exemptions approved by the maintainer (ADR-0028; those of ADR-0038 are proposed); replace them by audits |
 | Real devices were tested on one Windows computer only | Other devices, drivers, and Linux may behave differently | Evidence records for C-5, C-6, E-5, F-5 |
 | The folder dialog cannot tell "cancelled" from "no dialog available" | Unclear feedback on desktops without a portal | The message covers both cases; `ashpd` is the alternative (ADR-0029) |
 

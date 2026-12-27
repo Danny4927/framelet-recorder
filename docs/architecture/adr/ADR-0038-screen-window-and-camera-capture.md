@@ -1,4 +1,4 @@
-# ADR-0037: Capture screens, windows, and cameras with GStreamer
+# ADR-0038: Capture screens, windows, and cameras with GStreamer
 
 - **Date:** 27 December 2026
 - **Status:** Proposed

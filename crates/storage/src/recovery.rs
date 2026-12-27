@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! Recovery port: finds, restores, and discards the files interrupted
-//! recordings left behind (ADR-0039).
+//! recordings left behind (ADR-0040).
 
 use std::io;
 use std::path::{Path, PathBuf};

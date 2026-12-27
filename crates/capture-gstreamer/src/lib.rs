@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Screen, window, and camera capture with GStreamer (ADR-0037).
+//! Screen, window, and camera capture with GStreamer (ADR-0038).
 //!
 //! Implements the core's [`ScreenCapturePort`], [`CameraCapturePort`], and
 //! [`CameraPreviewPort`]. On Windows, screens come from the desktop

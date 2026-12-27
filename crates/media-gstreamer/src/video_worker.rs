@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Recording worker for everything with a picture (ADR-0038).
+//! Recording worker for everything with a picture (ADR-0039).
 //!
 //! Turns the irregular pictures of screen and camera and the blocks of the
 //! microphone into one video with thirty pictures per second. The core's

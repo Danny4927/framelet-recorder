@@ -1,4 +1,4 @@
-# ADR-0040: Packages for Windows and Linux
+# ADR-0041: Packages for Windows and Linux
 
 - **Date:** 27 December 2026
 - **Status:** Proposed

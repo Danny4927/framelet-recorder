@@ -109,7 +109,7 @@ async fn ask() -> Result<Grant, Error> {
     }
 }
 
-/// Only Wayland is supported (ADR-0037).
+/// Only Wayland is supported (ADR-0038).
 fn require_wayland() -> Result<(), PortError> {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         Ok(())

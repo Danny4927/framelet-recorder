@@ -1,4 +1,4 @@
-# ADR-0039: Restore or discard interrupted recordings
+# ADR-0040: Restore or discard interrupted recordings
 
 - **Date:** 27 December 2026
 - **Status:** Proposed

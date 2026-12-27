@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! The even picture sequence of a video recording (ADR-0038).
+//! The even picture sequence of a video recording (ADR-0039).
 //!
 //! Screens and cameras deliver frames whenever they like, while a video needs
 //! a picture at every thirtieth of a second. The [`VideoTrack`] therefore
