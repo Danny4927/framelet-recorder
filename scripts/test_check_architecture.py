@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the media backend rule of scripts/check-architecture.py."""
+"""Unit tests for the media backend rules of scripts/check-architecture.py."""
 
 from __future__ import annotations
 
@@ -17,23 +17,35 @@ _SPEC.loader.exec_module(ca)
 
 
 class MediaBackendTest(unittest.TestCase):
-    def violations(self, crate: str, manifest: str, workspace: str = "[workspace]\n") -> list[str]:
+    def violations(
+        self, crate: str, manifest: str, workspace: str = "[workspace]\n", rule=ca.media_backend_violations
+    ) -> list[str]:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "Cargo.toml").write_text(workspace, encoding="utf-8")
             path = root / crate / "Cargo.toml"
             path.parent.mkdir(parents=True)
             path.write_text(manifest, encoding="utf-8")
-            return ca.media_backend_violations(root)
+            return rule(root)
 
-    def test_only_the_adapter_and_the_evaluation_may_depend_on_the_backend(self) -> None:
+    def test_only_the_adapters_and_the_evaluation_may_depend_on_the_backend(self) -> None:
         manifest = '[dependencies]\ngstreamer = "=0.25.4"\n'
         self.assertEqual(self.violations("crates/media-gstreamer", manifest), [])
+        self.assertEqual(self.violations("crates/capture-gstreamer", manifest), [])
         self.assertEqual(self.violations("poc/media-gstreamer", manifest), [])
         for crate in ("crates/core", "crates/media-wav", "crates/capture-audio", "apps/desktop"):
             self.assertEqual(
                 self.violations(crate, manifest), [f"{crate}/Cargo.toml depends on ['gstreamer']"]
             )
+
+    def test_only_the_capture_adapter_may_select_screens(self) -> None:
+        for manifest in (
+            "[target.'cfg(windows)'.dependencies]\nwinsafe = \"=0.0.29\"\n",
+            '[dependencies]\nportal = { package = "ashpd", version = "0.14" }\n',
+        ):
+            rule = ca.screen_selection_violations
+            self.assertEqual(self.violations("crates/capture-gstreamer", manifest, rule=rule), [])
+            self.assertEqual(len(self.violations("apps/desktop", manifest, rule=rule)), 1, manifest)
 
     def test_every_kind_of_dependency_is_checked(self) -> None:
         for manifest in (

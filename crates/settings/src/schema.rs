@@ -7,6 +7,7 @@
 
 use std::num::NonZeroUsize;
 
+use framelet_core::composition::{BubbleCorner, BubbleSize, CameraBubble, VideoQuality};
 use framelet_core::ports::{RecordingSettings, SettingsError};
 use framelet_core::settings::{OutputDirectory, SettingsIoFailure};
 use serde::{Deserialize, Serialize};
@@ -34,9 +35,44 @@ struct SettingsFileV1 {
     microphone_enabled_by_default: bool,
     #[serde(default = "countdown_default")]
     countdown_enabled: bool,
+    #[serde(default)]
+    video_quality: QualityName,
+    #[serde(default)]
+    camera_corner: CornerName,
+    #[serde(default)]
+    camera_size: SizeName,
+    #[serde(default = "mirror_default")]
+    mirror_camera_preview: bool,
     /// Absent: the platform default output directory applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_directory: Option<String>,
+}
+
+/// Declares the names a core choice has in the file, in both directions.
+macro_rules! names {
+    ($name:ident for $core:ident, default $default:ident: $($variant:ident),+) => {
+        #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+        #[serde(rename_all = "kebab-case")]
+        enum $name { $( $variant ),+ , #[default] $default }
+        impl From<$name> for $core {
+            fn from(name: $name) -> Self {
+                match name { $( $name::$variant => Self::$variant, )+ $name::$default => Self::$default }
+            }
+        }
+        impl From<$core> for $name {
+            fn from(value: $core) -> Self {
+                match value { $( $core::$variant => Self::$variant, )+ $core::$default => Self::$default }
+            }
+        }
+    };
+}
+
+names!(QualityName for VideoQuality, default Standard: Compact, High);
+names!(CornerName for BubbleCorner, default BottomRight: TopLeft, TopRight, BottomLeft);
+names!(SizeName for BubbleSize, default Medium: Small, Large);
+
+fn mirror_default() -> bool {
+    RecordingSettings::default().mirror_camera_preview
 }
 
 fn countdown_default() -> bool {
@@ -86,6 +122,12 @@ pub(crate) fn decode(text: &str) -> Result<RecordingSettings, SettingsError> {
         output_directory,
         microphone_enabled_by_default: file.microphone_enabled_by_default,
         countdown_enabled: file.countdown_enabled,
+        video_quality: file.video_quality.into(),
+        camera_bubble: CameraBubble {
+            corner: file.camera_corner.into(),
+            size: file.camera_size.into(),
+        },
+        mirror_camera_preview: file.mirror_camera_preview,
     })
 }
 
@@ -95,12 +137,16 @@ pub(crate) fn encode(settings: &RecordingSettings) -> Result<String, SettingsErr
         schema_version: SCHEMA_VERSION,
         microphone_enabled_by_default: settings.microphone_enabled_by_default,
         countdown_enabled: settings.countdown_enabled,
+        video_quality: settings.video_quality.into(),
+        camera_corner: settings.camera_bubble.corner.into(),
+        camera_size: settings.camera_bubble.size.into(),
+        mirror_camera_preview: settings.mirror_camera_preview,
         output_directory: settings
             .output_directory
             .as_ref()
             .map(|directory| directory.as_str().to_owned()),
     };
-    // Serializing three plain keys and a string cannot fail; map it anyway
+    // Serializing plain keys and strings cannot fail; map it anyway
     // rather than panic.
     let body =
         toml::to_string(&file).map_err(|_| SettingsError::WriteFailed(SettingsIoFailure::Other))?;

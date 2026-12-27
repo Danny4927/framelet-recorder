@@ -14,9 +14,21 @@ use gstreamer as gst;
 /// Work folder of the running test; set only in the prepared process.
 const WORK: &str = "FRAMELET_TEST_WORK";
 
-const PLUGINS: [&str; 4] = ["coreelements", "app", "audioconvert", "audioresample"];
-const FORMAT_PLUGINS: [&str; 2] = ["opus", "matroska"];
-const WINDOWS_PLUGINS: [&str; 3] = ["mediafoundation", "isomp4", "audioparsers"];
+const PLUGINS: [&str; 6] = [
+    "coreelements",
+    "app",
+    "audioconvert",
+    "audioresample",
+    "videoconvertscale",
+    "videotestsrc",
+];
+const FORMAT_PLUGINS: [&str; 3] = ["opus", "matroska", "vpx"];
+const WINDOWS_PLUGINS: [&str; 4] = [
+    "mediafoundation",
+    "isomp4",
+    "audioparsers",
+    "videoparsersbad",
+];
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 

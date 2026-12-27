@@ -1110,3 +1110,29 @@ fn a_failed_start_leaves_nothing_to_recover() {
         ));
     }
 }
+
+#[test]
+fn a_dismissed_screen_question_leaves_no_trace() {
+    let mut h = harness();
+    h.faults.add("screen.select");
+    let error = h
+        .app
+        .prepare(request(1, RecordingMode::ScreenAndWebcam, true))
+        .unwrap_err();
+    assert_eq!(
+        error,
+        ApplicationError::CapabilityFailed {
+            failure: CapabilityFailure {
+                capability: RecordingCapability::ScreenCapture,
+                error: PortError::SelectionCancelled,
+            },
+            additional_failures: Vec::new(),
+        }
+    );
+    assert!(h.log.calls().is_empty());
+    assert!(h.app.session(id(1)).is_none());
+    // Nobody is asked when no screen is recorded.
+    h.app
+        .prepare(request(2, RecordingMode::Webcam, false))
+        .unwrap();
+}

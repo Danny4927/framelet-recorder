@@ -112,6 +112,10 @@ criteria = "safe-to-deploy"
 version = "1.0.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.ashpd]]
+version = "0.14.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.async-broadcast]]
 version = "0.7.2"
 criteria = "safe-to-deploy"
@@ -597,6 +601,14 @@ version = "0.25.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.gstreamer-sys]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-video]]
+version = "0.25.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.gstreamer-video-sys]]
 version = "0.25.4"
 criteria = "safe-to-deploy"
 
@@ -1496,6 +1508,10 @@ criteria = "safe-to-deploy"
 version = "0.8.9"
 criteria = "safe-to-deploy"
 
+[[exemptions.socket2]]
+version = "0.6.7"
+criteria = "safe-to-deploy"
+
 [[exemptions.softbuffer]]
 version = "0.4.8"
 criteria = "safe-to-deploy"
@@ -1978,6 +1994,10 @@ criteria = "safe-to-deploy"
 version = "1.0.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.winsafe]]
+version = "0.0.29"
+criteria = "safe-to-deploy"
+
 [[exemptions.wl-clipboard-rs]]
 version = "0.9.5"
 criteria = "safe-to-deploy"
@@ -2050,6 +2070,10 @@ criteria = "safe-to-deploy"
 version = "5.19.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.zbus]]
+version = "6.3.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.zbus-lockstep]]
 version = "0.5.2"
 criteria = "safe-to-deploy"
@@ -2062,8 +2086,16 @@ criteria = "safe-to-deploy"
 version = "5.19.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.zbus_macros]]
+version = "6.9.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.zbus_names]]
 version = "4.3.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.zbus_utils]]
+version = "6.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_xml]]
@@ -2112,6 +2144,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.zmij]]
 version = "1.0.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.zocket]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zruntime]]
+version = "0.2.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.zune-core]]

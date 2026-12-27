@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Framelet: a small frame around the record button. -->
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c4a75"/>
+      <stop offset="1" stop-color="#10192a"/>
+    </linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8579"/>
+      <stop offset="1" stop-color="#ee4056"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ground)"/>
+  <g fill="none" stroke="#8fc0ff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 100V76a20 20 0 0 1 20-20h24"/>
+    <path d="M156 56h24a20 20 0 0 1 20 20v24"/>
+    <path d="M200 156v24a20 20 0 0 1-20 20h-24"/>
+    <path d="M100 200H76a20 20 0 0 1-20-20v-24"/>
+  </g>
+  <circle cx="128" cy="128" r="42" fill="url(#button)"/>
+</svg>

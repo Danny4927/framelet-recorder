@@ -7,6 +7,7 @@
 //! returns, and only for the target this adapter reserved (ADR-0021).
 
 mod fs_ops;
+mod recovery;
 
 #[cfg(test)]
 mod fault;
@@ -23,6 +24,8 @@ use framelet_core::ports::{
     StorageSessionId,
 };
 use framelet_core::{RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability};
+
+pub use recovery::FileSystemRecovery;
 
 use fs_ops::{FileHandle, FileOperations, StdFileOperations};
 
@@ -72,6 +75,8 @@ pub struct FileSystemRecordingStorage {
 struct PendingOutput {
     target: OutputTarget,
     final_path: PathBuf,
+    /// Tells a second Framelet that this file is being recorded.
+    _hold: Option<FileHandle>,
 }
 
 impl PendingOutput {
@@ -235,11 +240,13 @@ impl RecordingStoragePort for FileSystemRecordingStorage {
         let target = OutputTarget::new(temporary_path)?;
         self.next_session = next_sequence(reserved_sequence)?;
 
+        let hold = self.operations.hold(target.as_path());
         self.active.insert(
             session.clone(),
             PendingOutput {
                 target: target.clone(),
                 final_path,
+                _hold: hold,
             },
         );
         Ok(StorageReservation { session, target })

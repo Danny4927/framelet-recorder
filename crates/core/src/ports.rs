@@ -9,9 +9,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind};
+use framelet_capture_api::{SourceDescriptor, SourceId, SourceKind, VideoFrame};
 
 use crate::data_plane::{AudioSink, DataPlaneError, MediaSinks, VideoSink};
+use crate::recovery::{InterruptedRecording, RecoveryError};
+use crate::settings::OutputDirectory;
 use crate::{
     AudioLoss, RecordingArtifact, RecordingConfiguration, RecordingId, Recoverability, VideoLoss,
 };
@@ -194,7 +196,17 @@ impl From<DataPlaneError> for PortError {
 pub trait ScreenCapturePort: Send {
     /// Enumerates sources without starting capture.
     fn list_sources(&mut self) -> Result<Vec<SourceDescriptor>, PortError>;
-    /// Opens the OS-mediated picker and starts the selected source.
+    /// Lets the operating system ask the user what to record, where it does so
+    /// itself (XDG desktop portal). Called once before anything is created or
+    /// counted down; blocks until the user answered.
+    ///
+    /// Returns [`PortError::SelectionCancelled`] when the user dismissed the
+    /// question and [`PortError::PermissionDenied`] when the system refused.
+    /// The answer is kept by the adapter until `start` or until it is dropped.
+    fn select(&mut self, source: &SelectedSource) -> Result<SelectedSource, PortError> {
+        Ok(source.clone())
+    }
+    /// Starts the selected source.
     fn start(
         &mut self,
         source: &SelectedSource,
@@ -217,6 +229,32 @@ pub trait CameraCapturePort: Send {
     ) -> Result<CaptureSessionId, PortError>;
     /// Stops the camera and releases device resources and the sink. Idempotent.
     fn stop(&mut self, session: &CaptureSessionId) -> Result<(), PortError>;
+}
+
+/// Receives the pictures of a camera preview. Called on an adapter's worker;
+/// implementations return at once and drop pictures they cannot show in time.
+pub trait PreviewViewer: Send + Sync {
+    /// Shows a picture. It belongs to the viewer.
+    fn show(&self, frame: VideoFrame);
+    /// The preview ended by itself: the camera is gone or failed.
+    fn ended(&self, reason: PortError);
+}
+
+/// Live picture of a camera without a recording (Spec §4.2 step 5).
+///
+/// The camera of a running preview may be recorded through
+/// [`CameraCapturePort`] at the same time; both then share one device.
+pub trait CameraPreviewPort: Send {
+    /// Opens the camera and sends its pictures to `viewer`. Replaces a
+    /// running preview. On an error no preview runs.
+    fn start_preview(
+        &mut self,
+        source: &SelectedSource,
+        viewer: std::sync::Arc<dyn PreviewViewer>,
+    ) -> Result<(), PortError>;
+    /// Ends the preview and releases the camera unless it is being recorded.
+    /// After it returned, the viewer gets nothing more. Idempotent.
+    fn stop_preview(&mut self);
 }
 
 /// Microphone capture port. Device callbacks must remain bounded and non-blocking;
@@ -375,6 +413,32 @@ pub trait MediaPipelinePort: Send {
     /// rollback). Partial output is left to storage. Idempotent: aborting a
     /// session that is not active succeeds without effect.
     fn abort(&mut self, session: &MediaSessionId) -> Result<(), PortError>;
+}
+
+/// Files of recordings that did not end properly (REQ-STOR-03).
+///
+/// Only files this application created are ever listed or changed, and never
+/// one that a running recording still writes to. Calls block and belong on a
+/// worker.
+pub trait RecordingRecoveryPort: Send + Sync {
+    /// Lists the interrupted recordings in `directory` without changing them.
+    fn interrupted(
+        &self,
+        directory: &OutputDirectory,
+    ) -> Result<Vec<InterruptedRecording>, PortError>;
+    /// Makes the interrupted recording a visible one, with the extension of
+    /// its format. Never replaces a file; after an error nothing has changed.
+    fn restore(
+        &self,
+        directory: &OutputDirectory,
+        recording: &InterruptedRecording,
+    ) -> Result<RecordingArtifact, RecoveryError>;
+    /// Deletes the interrupted recording. Succeeds when it is already gone.
+    fn discard(
+        &self,
+        directory: &OutputDirectory,
+        recording: &InterruptedRecording,
+    ) -> Result<(), RecoveryError>;
 }
 
 /// Storage port. Implementations must use temporary output and publish atomically where supported.

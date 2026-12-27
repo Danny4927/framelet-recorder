@@ -22,7 +22,9 @@ use framelet_core::ports::{
     MediaPipelinePort, MediaSessionId, MonotonicClock, OutputTarget, PortError,
 };
 use framelet_core::{RecordingConfiguration, RecordingId, RecordingMode};
-use framelet_media_gstreamer::{GStreamerMediaPipeline, MediaRuntime, MicrophoneFormat};
+use framelet_media_gstreamer::{
+    GStreamerMediaPipeline, MediaRuntime, MicrophoneFormat, VideoFormat,
+};
 use support::{
     declared_duration, decode, in_prepared_process, prepared, probe, without_system_encoder,
 };
@@ -64,10 +66,6 @@ impl MediaSubject for Subject {
         // Storage reserves the candidate before the pipeline opens it.
         fs::write(&path, b"").unwrap();
         OutputTarget::new(path).unwrap()
-    }
-
-    fn supports(&self, configuration: &RecordingConfiguration) -> bool {
-        configuration.mode() == RecordingMode::Microphone
     }
 }
 
@@ -272,6 +270,7 @@ fn webm_is_the_fallback_without_a_system_encoder() {
         "webm_is_the_fallback_without_a_system_encoder",
         |runtime, folder| {
             assert_eq!(runtime.microphone_format(), MicrophoneFormat::WebmOpus);
+            assert_eq!(runtime.video_format(), Some(VideoFormat::Webm));
             let mut take = Take::start(runtime, folder);
             take.play(0, 1000, 48_000, 2, false);
             let file = take.stop().unwrap();

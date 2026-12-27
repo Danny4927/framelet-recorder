@@ -5,13 +5,33 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use framelet_capture_api::{SourceId, SourceKind};
+use framelet_capture_api::SourceId;
+use framelet_core::RecordingMode;
 use framelet_core::contract::fakes::{
     FakeCapture, FakeCaptureControl, FakeClock, FakeMedia, FakeStorage, Faults, Log,
 };
 use framelet_core::data_plane::AudioSink;
+use framelet_core::ports::SelectedSource;
 
 use super::*;
+
+const FORMATS: RecordingFormats = RecordingFormats {
+    sound: RecordingFormat {
+        name: "Sound",
+        is_fallback: false,
+    },
+    video: Some(RecordingFormat {
+        name: "Video",
+        is_fallback: false,
+    }),
+};
+
+fn selected() -> Option<SelectedSource> {
+    Some(SelectedSource {
+        id: SourceId::new("mic").unwrap(),
+        display_name: "Fake".into(),
+    })
+}
 
 struct FakeBackend {
     log: Log,
@@ -21,28 +41,26 @@ struct FakeBackend {
 }
 
 impl RecordingBackend for FakeBackend {
-    fn prepare_media(&mut self) -> Result<RecordingFormat, MediaProblem> {
+    fn prepare_media(&mut self) -> Result<RecordingFormats, MediaProblem> {
         self.log.push("backend.prepare_media");
         if self.faults.is_set("backend.prepare_media") {
             return Err(MediaProblem::NotInstalled);
         }
-        Ok(RecordingFormat {
-            name: "Fake",
-            is_fallback: false,
-        })
+        Ok(FORMATS)
     }
 
-    fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError> {
-        self.log.push("backend.microphones");
+    fn sources(&mut self, kind: SourceKind) -> Result<Vec<SourceDescriptor>, PortError> {
+        self.log.push(format!("backend.sources {kind:?}"));
         Ok(vec![SourceDescriptor {
             id: SourceId::new("mic").unwrap(),
             name: "Fake".into(),
-            kind: SourceKind::Microphone,
+            kind,
         }])
     }
 
     fn ports(
         &mut self,
+        configuration: &RecordingConfiguration,
         _directory: &OutputDirectory,
         events: Box<dyn RecordingEventPublisher>,
     ) -> Result<RecordingPorts, PortError> {
@@ -54,8 +72,12 @@ impl RecordingBackend for FakeBackend {
         Ok(RecordingPorts {
             storage: Box::new(FakeStorage::new(self.log.clone(), self.faults.clone())),
             media: Box::new(FakeMedia::new(self.log.clone(), self.faults.clone())),
-            screen: None,
-            camera: None,
+            screen: configuration
+                .requires_source(SourceKind::Screen)
+                .then(|| Box::new(FakeCapture::screen(self.log.clone(), self.faults.clone())) as _),
+            camera: configuration
+                .requires_source(SourceKind::Camera)
+                .then(|| Box::new(FakeCapture::camera(self.log.clone(), self.faults.clone())) as _),
             microphone: Some(Box::new(microphone)),
             events,
         })
@@ -143,12 +165,20 @@ impl Setup {
     }
 
     fn start(&self, countdown: bool) {
+        self.start_mode(RecordingMode::Microphone, false, countdown);
+    }
+
+    fn start_mode(&self, mode: RecordingMode, microphone: bool, countdown: bool) {
         let path = if cfg!(windows) { r"C:\v" } else { "/v" };
+        let configuration = RecordingConfiguration::new(mode, microphone).unwrap();
+        let source = |kind| configuration.requires_source(kind).then(selected).flatten();
         assert!(self.recorder.send(RecorderCommand::Start {
-            source: SelectedSource {
-                id: SourceId::new("mic").unwrap(),
-                display_name: "Fake".into(),
+            sources: RecordingSources {
+                screen: source(SourceKind::Screen),
+                camera: source(SourceKind::Camera),
+                microphone: source(SourceKind::Microphone),
             },
+            configuration,
             directory: OutputDirectory::new(path).unwrap(),
             countdown,
         }));
@@ -169,12 +199,14 @@ fn microphones_are_shown_before_the_encoders_start_once() {
         let faults = Faults::default();
         faults.add(fault);
         let mut setup = Setup::starting(faults);
-        setup.wait(|update| matches!(update, RecorderUpdate::Microphones(Ok(_))));
+        setup.wait(|update| {
+            matches!(
+                update,
+                RecorderUpdate::Sources(SourceKind::Microphone, Ok(_))
+            )
+        });
         let expected = if fault == "none" {
-            Ok(RecordingFormat {
-                name: "Fake",
-                is_fallback: false,
-            })
+            Ok(FORMATS)
         } else {
             Err(MediaProblem::NotInstalled)
         };
@@ -182,7 +214,15 @@ fn microphones_are_shown_before_the_encoders_start_once() {
         assert_eq!(update, RecorderUpdate::Media(expected));
         setup.recorder.finish();
         let calls = setup.log.calls();
-        assert_eq!(calls, ["backend.microphones", "backend.prepare_media"]);
+        assert_eq!(
+            calls,
+            [
+                "backend.sources Microphone",
+                "backend.prepare_media",
+                "backend.sources Screen",
+                "backend.sources Camera"
+            ]
+        );
     }
 }
 
@@ -195,9 +235,9 @@ fn a_recording_is_saved_and_its_location_shown_only_at_the_end() {
     setup.send(RecorderCommand::Stop);
     assert_eq!(setup.wait_phase(Phase::Finishing).outcome, None);
     match setup.outcome() {
-        Outcome::Saved { location, loss } => {
+        Outcome::Saved { location, losses } => {
             assert!(!location.is_empty());
-            assert_eq!(loss, None);
+            assert_eq!(losses, Losses::default());
         }
         other => panic!("unexpected {other:?}"),
     }
@@ -402,11 +442,79 @@ fn commands_that_do_not_fit_the_state_are_harmless() {
     setup.wait_phase(Phase::Recording);
     setup.start(false);
     setup.send(RecorderCommand::Resume);
-    setup.send(RecorderCommand::RefreshMicrophones);
+    setup.send(RecorderCommand::Refresh(SourceKind::Camera));
     setup.send(RecorderCommand::Stop);
     assert!(matches!(setup.outcome(), Outcome::Saved { .. }));
     let begun = setup.log.calls();
     let begun = begun.iter().filter(|call| call.contains("storage.begin"));
     assert_eq!(begun.count(), 1);
+    setup.recorder.finish();
+}
+
+#[test]
+fn every_mode_opens_exactly_its_sources() {
+    use RecordingMode::{Microphone, Screen, ScreenAndWebcam, Webcam};
+    for (mode, microphone, expected) in [
+        (Microphone, false, &["microphone"][..]),
+        (Screen, false, &["screen"]),
+        (Screen, true, &["screen", "microphone"]),
+        (Webcam, true, &["camera", "microphone"]),
+        (ScreenAndWebcam, false, &["screen", "camera"]),
+    ] {
+        let mut setup = Setup::new();
+        setup.start_mode(mode, microphone, false);
+        setup.wait_phase(Phase::Recording);
+        for source in ["screen", "camera", "microphone"] {
+            assert_eq!(
+                setup.called(&format!("{source}.start")),
+                expected.contains(&source),
+                "{mode:?} {source}"
+            );
+        }
+        setup.send(RecorderCommand::Stop);
+        assert!(matches!(setup.outcome(), Outcome::Saved { .. }), "{mode:?}");
+        setup.recorder.finish();
+    }
+}
+
+#[test]
+fn a_lost_optional_microphone_is_shown_and_the_recording_goes_on() {
+    let mut setup = Setup::new();
+    setup.start_mode(RecordingMode::Screen, true, false);
+    assert!(!setup.wait_phase(Phase::Recording).microphone_lost);
+    if let Some(control) = setup.capture.lock().unwrap().as_ref() {
+        control.lose_all();
+    }
+    setup.wait(|update| {
+        matches!(
+            update,
+            RecorderUpdate::Status(RecorderStatus {
+                phase: Phase::Recording,
+                microphone_lost: true,
+                ..
+            })
+        )
+    });
+    setup.send(RecorderCommand::Stop);
+    match setup.outcome() {
+        Outcome::Saved { losses, .. } => assert!(losses.microphone),
+        other => panic!("unexpected {other:?}"),
+    }
+    setup.recorder.finish();
+}
+
+#[test]
+fn a_dismissed_screen_question_records_nothing() {
+    let mut setup = Setup::new();
+    setup.faults.add("screen.select");
+    setup.start_mode(RecordingMode::Screen, false, false);
+    match setup.outcome() {
+        Outcome::Failed {
+            error: ApplicationError::CapabilityFailed { failure, .. },
+            recoverability: None,
+        } => assert_eq!(failure.error, PortError::SelectionCancelled),
+        other => panic!("unexpected {other:?}"),
+    }
+    assert!(!setup.called("storage.begin"));
     setup.recorder.finish();
 }

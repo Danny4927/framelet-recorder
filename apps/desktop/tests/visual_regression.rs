@@ -13,7 +13,7 @@ mod window {
     #![allow(clippy::expect_used, clippy::panic, clippy::todo, clippy::unwrap_used)]
     slint::include_modules!();
 }
-use window::MainWindow;
+use window::{InterruptedEntry, MainWindow};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -29,36 +29,71 @@ fn main_window_states_match_references() -> TestResult {
 
     let runtime = SnapshotRuntime::new()?;
     let mode = SnapshotMode::from_env()?.unwrap_or_default();
+    let failures = std::cell::RefCell::new(Vec::new());
     // A new window per state: changing a shown window would start colour
     // transitions of the controls and make the picture depend on time.
     let compare = |name: &str, set_state: &dyn Fn(&MainWindow)| -> TestResult {
         let window = MainWindow::new()?;
         set_state(&window);
-        runtime.set_size(window.window(), (760, 680), 1.0)?;
+        runtime.set_size(window.window(), (880, 660), 1.0)?;
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let store = SnapshotStore::new(
             manifest_dir.join("tests/snapshots"),
             manifest_dir.join("../../target/slint-snapshots"),
         );
-        SnapshotAssertion::try_new(name, runtime.render(window.window())?)?
+        let result = SnapshotAssertion::try_new(name, runtime.render(window.window())?)?
             .store(store)
             .mode(mode)
-            .assert_match();
+            .check();
+        if let Err(error) = result {
+            failures.borrow_mut().push(format!("{name}: {error}"));
+        }
         Ok(())
     };
     compare("main-window/default", &|_| {})?;
+    for (mode, name) in ["screen", "microphone", "webcam", "screen-webcam"]
+        .into_iter()
+        .enumerate()
+    {
+        compare(&format!("main-window/{name}"), &|window| {
+            show_loaded_settings(window);
+            window.set_mode(i32::try_from(mode).unwrap_or_default());
+            window.set_microphone_enabled(name == "screen-webcam");
+            show_preview(window);
+        })?;
+    }
     compare("main-window/recording", &|window| {
         show_loaded_settings(window);
         window.set_phase("recording".into());
         window.set_headline("Aufnahme läuft  00:42".into());
     })?;
+    compare("main-window/interrupted", &|window| {
+        show_loaded_settings(window);
+        window.set_mode(1);
+        window.set_recovery_message("2 Aufnahmen wurden nicht richtig beendet.".into());
+        window.set_recovery_tone("warning".into());
+        window.set_interrupted(slint::ModelRc::new(slint::VecModel::from(vec![
+            InterruptedEntry {
+                label: ".framelet-pending-recording-1-1.part".into(),
+                detail: "Zuletzt geschrieben vor 2 Stunden, 14 MB".into(),
+                restorable: true,
+            },
+            InterruptedEntry {
+                label: ".framelet-pending-recording-2-1.part".into(),
+                detail: "Zuletzt geschrieben vor einem Tag, leer".into(),
+                restorable: false,
+            },
+        ])));
+    })?;
     // Every message at once must not push the controls out of the window.
     compare("main-window/messages", &|window| {
         show_loaded_settings(window);
+        window.set_mode(3);
+        window.set_microphone_enabled(true);
         window.set_result_tone("error".into());
         window.set_result_message(
-            "Nicht gespeichert: Das Mikrofon wurde getrennt oder liefert keinen Ton mehr. Prüfe \
-             die Verbindung und aktualisiere die Liste. Der bis dahin aufgenommene Ton bleibt als \
+            "Nicht gespeichert: Die Kamera wurde getrennt oder liefert kein Bild mehr. Prüfe die \
+             Verbindung und aktualisiere die Liste. Das bis dahin Aufgenommene bleibt als \
              temporäre Datei (.part) im Speicherort."
                 .into(),
         );
@@ -68,23 +103,56 @@ fn main_window_states_match_references() -> TestResult {
              Fenster."
                 .into(),
         );
+        window.set_screen_message("Meldung zu den Bildschirmen.".into());
+        window.set_camera_message("Meldung zu den Kameras.".into());
         window.set_microphone_message("Meldung zu den Mikrofonen.".into());
+        window.set_preview_message("Meldung zur Vorschau.".into());
         window.set_status_message("Statuszeile".into());
-    })
+    })?;
+    // Every state is rendered first, so that one run delivers all pictures.
+    let failures = failures.into_inner();
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n").into())
+    }
+}
+
+/// A picture with a clear left and right half in place of a camera.
+fn show_preview(window: &MainWindow) {
+    let (width, height) = (160_u32, 90_u32);
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
+    for (index, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let left = index % 160 < 80;
+        *pixel = if left {
+            slint::Rgb8Pixel::new(90, 140, 200)
+        } else {
+            slint::Rgb8Pixel::new(200, 160, 90)
+        };
+    }
+    window.set_preview(slint::Image::from_rgb8(buffer));
+    window.set_preview_visible(true);
+}
+
+fn names(name: &str) -> slint::ModelRc<slint::SharedString> {
+    slint::ModelRc::new(slint::VecModel::from(vec![name.into()]))
 }
 
 fn show_loaded_settings(window: &MainWindow) {
     window.set_media_ready(true);
     window.set_format_message("Aufnahmen werden als WebM gespeichert.".into());
     window.set_settings_busy(false);
+    window.set_screens_busy(false);
+    window.set_screens(names("Bildschirm 1 (1920 × 1080)"));
+    window.set_screen_index(0);
+    window.set_cameras_busy(false);
+    window.set_cameras(names("Testkamera"));
+    window.set_camera_index(0);
     window.set_microphones_busy(false);
-    window.set_microphone_message("".into());
-    window.set_microphones(slint::ModelRc::new(slint::VecModel::from(vec![
-        "Testmikrofon".into(),
-    ])));
+    window.set_microphones(names("Testmikrofon"));
     window.set_microphone_index(0);
     window.set_output_directory("/home/user/Videos/Framelet".into());
     window.set_output_origin("Aus den gespeicherten Einstellungen.".into());
     window.set_recovery_enabled(true);
-    window.set_recovery_message("0 temporäre Datei(en) gefunden".into());
+    window.set_recovery_message("Keine unterbrochenen Aufnahmen gefunden.".into());
 }

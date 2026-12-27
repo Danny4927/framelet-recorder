@@ -18,7 +18,7 @@ use std::{
 
 use gstreamer as gst;
 
-use crate::format::MicrophoneFormat;
+use crate::format::{MicrophoneFormat, VideoFormat};
 
 pub(crate) const SYSTEM_PATH: &str = "GST_PLUGIN_SYSTEM_PATH_1_0";
 pub(crate) const REGISTRY: &str = "GST_REGISTRY_1_0";
@@ -130,7 +130,10 @@ impl PluginPolicy {
             }
         }
         MicrophoneFormat::installed()
-            .map(|microphone| MediaRuntime { microphone })
+            .map(|microphone| MediaRuntime {
+                microphone,
+                video: VideoFormat::installed(),
+            })
             .map_err(|name| PolicyError::MissingElement(name.to_owned()))
     }
 }
@@ -139,6 +142,7 @@ impl PluginPolicy {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MediaRuntime {
     microphone: MicrophoneFormat,
+    video: Option<VideoFormat>,
 }
 
 impl MediaRuntime {
@@ -150,11 +154,24 @@ impl MediaRuntime {
         self.microphone
     }
 
+    /// Format of recordings with a picture, or `None` when no video encoder
+    /// works on this system. Microphone recordings are then still possible.
+    #[must_use]
+    pub const fn video_format(self) -> Option<VideoFormat> {
+        self.video
+    }
+
     /// Whether the encoder that normally belongs to this system is missing,
     /// so that recordings have the other format.
     #[must_use]
     pub const fn is_fallback(self) -> bool {
         cfg!(windows) && matches!(self.microphone, MicrophoneFormat::WebmOpus)
+    }
+
+    /// The same for recordings with a picture.
+    #[must_use]
+    pub const fn is_video_fallback(self) -> bool {
+        cfg!(windows) && matches!(self.video, Some(VideoFormat::Webm))
     }
 }
 
@@ -257,7 +274,7 @@ mod tests {
                 registry_file: std::env::var_os("FRAMELET_TEST_REGISTRY").unwrap().into(),
             };
             match policy.initialize() {
-                Ok(_) => println!("policy accepted"),
+                Ok(runtime) => println!("policy accepted: {runtime:?}"),
                 Err(error) => println!("policy refused: {error}"),
             }
             if policy.check_environment(std::env::vars_os()).is_err() {
@@ -273,7 +290,10 @@ mod tests {
 
     #[test]
     fn only_webm_on_windows_is_a_fallback() {
-        let runtime = |microphone| MediaRuntime { microphone };
+        let runtime = |microphone| MediaRuntime {
+            microphone,
+            video: Some(VideoFormat::Webm),
+        };
         assert_eq!(
             runtime(MicrophoneFormat::WebmOpus).is_fallback(),
             cfg!(windows)
@@ -329,6 +349,12 @@ mod tests {
                 plugin_folder: self.allowed.clone(),
                 registry_file: self.root.join("private-registry.bin"),
             }
+        }
+
+        #[cfg(windows)]
+        fn guarded_in_new_folder(&self) -> Command {
+            fs::create_dir_all(&self.root).unwrap();
+            self.guarded()
         }
 
         fn guarded(&self) -> Command {
@@ -414,6 +440,35 @@ mod tests {
         assert!(
             refused.contains("missing GStreamer element appsrc"),
             "{refused}"
+        );
+    }
+
+    /// The Windows package ships only the plugins of `plugins.txt`; one that is
+    /// missing there is found here and not by the users.
+    #[cfg(windows)]
+    #[test]
+    fn the_plugins_of_the_windows_package_are_enough_for_every_format() {
+        let sandbox = sandbox("package");
+        let shipped = sandbox.root.join("shipped");
+        fs::create_dir_all(&shipped).unwrap();
+        for line in include_str!("../../../packaging/windows/plugins.txt").lines() {
+            let name = line.split('#').next().unwrap_or_default().trim();
+            if !name.is_empty() {
+                let file = format!("gst{name}.dll");
+                fs::copy(sandbox.allowed.join(&file), shipped.join(&file)).unwrap();
+            }
+        }
+        let guarded = output(
+            Sandbox {
+                root: sandbox.root.join("run"),
+                planted: sandbox.planted.clone(),
+                allowed: shipped,
+            }
+            .guarded_in_new_folder(),
+        );
+        assert!(
+            guarded.contains("microphone: M4a, video: Some(Mp4)"),
+            "{guarded}"
         );
     }
 }

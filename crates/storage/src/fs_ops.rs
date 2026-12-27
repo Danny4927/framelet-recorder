@@ -4,7 +4,7 @@
 //! filesystem operations. It is not a port: it never crosses the core boundary.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// An open file owned by the storage adapter.
@@ -34,6 +34,15 @@ pub(crate) trait FileOperations {
     /// Size of a regular file. A symlink or any other file type fails with
     /// `InvalidInput`.
     fn file_size(&self, path: &Path) -> io::Result<u64>;
+    /// Opens a regular file that nobody else uses. Fails with `ResourceBusy`
+    /// while a program writes to it (Windows) or holds it (elsewhere).
+    fn claim(&self, path: &Path) -> io::Result<FileHandle>;
+    /// Marks the file as used until the handle is dropped, so that
+    /// [`Self::claim`] fails in every process. `None` where the open writer
+    /// already does that, or where the filesystem has no locks.
+    fn hold(&self, path: &Path) -> Option<FileHandle>;
+    /// Reads at most `limit` bytes from the start of the file.
+    fn read_head(&self, handle: &mut FileHandle, limit: u64) -> io::Result<Vec<u8>>;
     /// Flushes buffered writes.
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()>;
     /// Closes the handle: performs the file's single `sync_all` (data and metadata),
@@ -94,6 +103,56 @@ impl FileOperations for StdFileOperations {
         Ok(metadata.len())
     }
 
+    #[cfg(windows)]
+    fn claim(&self, path: &Path) -> io::Result<FileHandle> {
+        /// `ERROR_SHARING_VIOLATION`
+        const IN_USE: i32 = 32;
+        self.file_size(path)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true);
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
+        match options.open(path) {
+            Ok(file) => Ok(FileHandle { file }),
+            Err(error) if error.raw_os_error() == Some(IN_USE) => {
+                Err(io::ErrorKind::ResourceBusy.into())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn claim(&self, path: &Path) -> io::Result<FileHandle> {
+        let handle = self.open_existing(path)?;
+        match handle.file.try_lock() {
+            Ok(()) => Ok(handle),
+            Err(fs::TryLockError::WouldBlock) => Err(io::ErrorKind::ResourceBusy.into()),
+            // Without locks nobody can hold the file either.
+            Err(fs::TryLockError::Error(error)) if error.kind() == io::ErrorKind::Unsupported => {
+                Ok(handle)
+            }
+            Err(fs::TryLockError::Error(error)) => Err(error),
+        }
+    }
+
+    #[cfg(windows)]
+    fn hold(&self, _path: &Path) -> Option<FileHandle> {
+        // A lock would also keep the media pipeline from writing. Its open
+        // file is enough: nobody else gets exclusive access then.
+        None
+    }
+
+    #[cfg(not(windows))]
+    fn hold(&self, path: &Path) -> Option<FileHandle> {
+        let handle = self.open_existing(path).ok()?;
+        handle.file.try_lock().ok().map(|()| handle)
+    }
+
+    fn read_head(&self, handle: &mut FileHandle, limit: u64) -> io::Result<Vec<u8>> {
+        let mut head = Vec::new();
+        (&mut handle.file).take(limit).read_to_end(&mut head)?;
+        Ok(head)
+    }
+
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()> {
         handle.file.flush()
     }
@@ -132,5 +191,17 @@ impl FileOperations for StdFileOperations {
             });
         }
         Ok(entries)
+    }
+}
+
+#[cfg(test)]
+impl StdFileOperations {
+    /// Uses an existing file like a running recording does on this platform.
+    pub(crate) fn create_or_hold(&self, path: &Path) -> Option<FileHandle> {
+        if cfg!(windows) {
+            self.open_existing(path).ok()
+        } else {
+            self.hold(path)
+        }
     }
 }

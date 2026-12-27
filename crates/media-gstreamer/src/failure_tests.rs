@@ -20,8 +20,8 @@ use framelet_core::contract::fakes::{
 use framelet_core::data_plane::{AudioDelivery, AudioSink};
 use framelet_core::ports::{RecordingEvent, SelectedSource};
 use framelet_core::{
-    ApplicationError, PrepareRecording, RecordingApplication, RecordingCapability, RecordingPorts,
-    RecordingSources, RecordingState, RecordingUseCases, Recoverability,
+    ApplicationError, PrepareRecording, RecordingApplication, RecordingCapability, RecordingMode,
+    RecordingPorts, RecordingSources, RecordingState, RecordingUseCases, Recoverability,
 };
 use framelet_storage::FileSystemRecordingStorage;
 use gstreamer as gst;
@@ -85,6 +85,7 @@ impl Take {
         let media = GStreamerMediaPipeline {
             clock: Arc::new(clock.clone()),
             encoding,
+            video: None,
             next_session: 1,
             sessions: HashMap::new(),
         };

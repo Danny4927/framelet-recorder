@@ -19,7 +19,7 @@ use gstreamer::prelude::*;
 use gstreamer_app::AppSrc;
 
 /// How long the encoder may accept nothing before it counts as stuck.
-const STALL_TIMEOUT: Duration = Duration::from_secs(5);
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the audio still queued at stop may take to be encoded.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long finishing the file may take.
@@ -29,7 +29,7 @@ const WAIT: Duration = Duration::from_millis(5);
 /// How long to wait for the message that explains a failed call.
 const ERROR_WAIT: gst::ClockTime = gst::ClockTime::from_mseconds(500);
 /// Bytes of one sample; the pipeline is always fed 32-bit floats.
-const SAMPLE_BYTES: u64 = 4;
+pub const SAMPLE_BYTES: u64 = 4;
 /// Silence is encoded in pieces of a tenth of a second.
 const SILENCE_PIECES_PER_SECOND: u32 = 10;
 
@@ -59,7 +59,7 @@ impl Interrupt {
     }
 
     /// How much was lost is unknown: the rest was never looked at.
-    fn check_drain(&self) -> Result<(), PortError> {
+    pub fn check_drain(&self) -> Result<(), PortError> {
         match self.drain_deadline.get() {
             Some(deadline) if Instant::now() > *deadline => {
                 Err(PortError::PipelineOverrun { lost_frames: 0 })
@@ -85,12 +85,12 @@ pub struct AudioPipeline {
 
 /// Mono and stereo are kept. A device with more channels gives no reliable
 /// speaker layout, so its channels are mixed to mono in equal parts.
-const fn encoded_channels(channels: u16) -> u16 {
+pub const fn encoded_channels(channels: u16) -> u16 {
     if channels <= 2 { channels } else { 1 }
 }
 
 /// Little-endian float samples as they are encoded, without `skip` frames.
-fn encoded_bytes(block: &AudioBlock, skip: usize) -> Vec<u8> {
+pub fn encoded_bytes(block: &AudioBlock, skip: usize) -> Vec<u8> {
     let channels = usize::from(block.channels.max(1));
     let start = skip.saturating_mul(channels);
     let samples: Vec<f32> = match &block.samples {
@@ -110,7 +110,7 @@ fn encoded_bytes(block: &AudioBlock, skip: usize) -> Vec<u8> {
         .collect()
 }
 
-fn failed(reason: impl std::fmt::Display) -> PortError {
+pub fn failed(reason: impl std::fmt::Display) -> PortError {
     PortError::EncoderFailed(reason.to_string())
 }
 
@@ -123,11 +123,61 @@ fn map_error(error: &gst::glib::Error) -> PortError {
     }
 }
 
-fn posted_error(message: &gst::MessageRef) -> Option<PortError> {
+pub fn posted_error(message: &gst::MessageRef) -> Option<PortError> {
     match message.view() {
         gst::MessageView::Error(error) => Some(map_error(&error.error())),
         _ => None,
     }
+}
+
+/// A recording that is encoded except for the end of its file.
+pub trait Unfinished: Send {
+    /// Encodes everything accepted, completes the container, closes the file,
+    /// and forces it to the storage device.
+    fn finish(self: Box<Self>) -> Result<(), PortError>;
+}
+
+/// Waits for the end of the stream, which was announced before, closes the
+/// file, and forces it to the storage device.
+pub fn complete(
+    pipeline: &gst::Pipeline,
+    bus: &gst::Bus,
+    interrupt: &Interrupt,
+    path: &Path,
+) -> Result<(), PortError> {
+    let deadline = Instant::now() + FINISH_TIMEOUT;
+    // Nothing but this loop may read the bus now: it must see the end.
+    loop {
+        interrupt.check_abort()?;
+        let end = bus.timed_pop_filtered(
+            gst::ClockTime::from_mseconds(20),
+            &[gst::MessageType::Eos, gst::MessageType::Error],
+        );
+        match end.as_ref().map(|message| message.view()) {
+            Some(gst::MessageView::Eos(_)) => break,
+            Some(gst::MessageView::Error(error)) => return Err(map_error(&error.error())),
+            _ if Instant::now() > deadline => {
+                return Err(failed("the recording could not be finished in time"));
+            }
+            _ => {}
+        }
+    }
+    // The file is closed on the way to this state; a failure shows here.
+    pipeline
+        .set_state(gst::State::Null)
+        .map_err(|error| reason(bus, error))?;
+    OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(|error| map_io_error(&error))
+}
+
+/// The posted error behind a failed call, which itself names no cause.
+pub fn reason(bus: &gst::Bus, fallback: impl std::fmt::Display) -> PortError {
+    bus.timed_pop_filtered(ERROR_WAIT, &[gst::MessageType::Error])
+        .and_then(|message| posted_error(&message))
+        .unwrap_or_else(|| failed(format_args!("the media pipeline failed: {fallback}")))
 }
 
 impl AudioPipeline {
@@ -276,46 +326,17 @@ impl AudioPipeline {
             .map_or(Ok(()), Err)
     }
 
-    /// The posted error behind a failed call, which itself names no cause.
     fn reason(&self, fallback: impl std::fmt::Display) -> PortError {
-        self.bus
-            .timed_pop_filtered(ERROR_WAIT, &[gst::MessageType::Error])
-            .and_then(|message| posted_error(&message))
-            .unwrap_or_else(|| failed(format_args!("the media pipeline failed: {fallback}")))
+        reason(&self.bus, fallback)
     }
+}
 
-    /// Encodes everything accepted, completes the container, closes the file,
-    /// and forces it to the storage device.
-    pub fn finish(self) -> Result<(), PortError> {
+impl Unfinished for AudioPipeline {
+    fn finish(self: Box<Self>) -> Result<(), PortError> {
         self.source
             .end_of_stream()
             .map_err(|error| self.reason(error))?;
-        let deadline = Instant::now() + FINISH_TIMEOUT;
-        // Nothing but this loop may read the bus now: it must see the end.
-        loop {
-            self.interrupt.check_abort()?;
-            let end = self.bus.timed_pop_filtered(
-                gst::ClockTime::from_mseconds(20),
-                &[gst::MessageType::Eos, gst::MessageType::Error],
-            );
-            match end.as_ref().map(|message| message.view()) {
-                Some(gst::MessageView::Eos(_)) => break,
-                Some(gst::MessageView::Error(error)) => return Err(map_error(&error.error())),
-                _ if Instant::now() > deadline => {
-                    return Err(failed("the recording could not be finished in time"));
-                }
-                _ => {}
-            }
-        }
-        // The file is closed on the way to this state; a failure shows here.
-        self.pipeline
-            .set_state(gst::State::Null)
-            .map_err(|error| self.reason(error))?;
-        OpenOptions::new()
-            .write(true)
-            .open(&self.path)
-            .and_then(|file| file.sync_all())
-            .map_err(|error| map_io_error(&error))
+        complete(&self.pipeline, &self.bus, &self.interrupt, &self.path)
     }
 }
 

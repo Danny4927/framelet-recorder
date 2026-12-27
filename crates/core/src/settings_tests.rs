@@ -88,6 +88,7 @@ fn loaded_settings_report_an_error_only_after_a_failed_load() {
         output_directory: Some(OutputDirectory::new(ABSOLUTE).unwrap()),
         microphone_enabled_by_default: true,
         countdown_enabled: false,
+        ..RecordingSettings::default()
     };
     let loaded = LoadedSettings::stored(stored.clone());
     assert_eq!(loaded.settings, stored);
@@ -150,6 +151,7 @@ fn output_location_prefers_the_chosen_directory() {
         output_directory: Some(directory(OTHER_ABSOLUTE)),
         microphone_enabled_by_default: false,
         countdown_enabled: false,
+        ..RecordingSettings::default()
     };
     let location = settings.output_location(Some(directory(ABSOLUTE)));
     assert_eq!(location, OutputLocation::Chosen(directory(OTHER_ABSOLUTE)));

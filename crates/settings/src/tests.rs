@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use framelet_core::composition::{BubbleCorner, BubbleSize, CameraBubble, VideoQuality};
 use framelet_core::ports::SettingsOrigin;
 use framelet_core::settings::{
     MAX_OUTPUT_DIRECTORY_BYTES, OutputDirectory, OutputDirectoryViolation,
@@ -127,6 +128,12 @@ fn example() -> RecordingSettings {
         output_directory: Some(OutputDirectory::new(DIRECTORY).unwrap()),
         microphone_enabled_by_default: true,
         countdown_enabled: false,
+        video_quality: VideoQuality::Compact,
+        camera_bubble: CameraBubble {
+            corner: BubbleCorner::BottomLeft,
+            size: BubbleSize::Small,
+        },
+        mirror_camera_preview: false,
     }
 }
 
@@ -148,7 +155,9 @@ fn rejected(error: SettingsError) -> LoadedSettings {
 fn decodes_a_complete_file() {
     let text = format!(
         "schema_version = 1\nmicrophone_enabled_by_default = true\n\
-         countdown_enabled = false\noutput_directory = {}\n",
+         countdown_enabled = false\nvideo_quality = \"compact\"\n\
+         camera_corner = \"bottom-left\"\ncamera_size = \"small\"\n\
+         mirror_camera_preview = false\noutput_directory = {}\n",
         toml_string(DIRECTORY)
     );
     assert_eq!(schema::decode(&text), Ok(example()));
@@ -297,6 +306,32 @@ fn deeply_nested_input_is_rejected_without_crashing() {
 }
 
 #[test]
+fn every_video_choice_has_a_name_that_survives_saving() {
+    for video_quality in VideoQuality::ALL {
+        for corner in BubbleCorner::ALL {
+            for size in BubbleSize::ALL {
+                let settings = RecordingSettings {
+                    video_quality,
+                    camera_bubble: CameraBubble { corner, size },
+                    ..RecordingSettings::default()
+                };
+                let text = schema::encode(&settings).unwrap();
+                assert_eq!(schema::decode(&text), Ok(settings));
+            }
+        }
+    }
+    assert!(matches!(
+        schema::decode("schema_version = 1\nvideo_quality = \"4k\"\n"),
+        Err(SettingsError::SchemaMismatch { line: Some(line) }) if line.get() == 2
+    ));
+    assert_eq!(
+        schema::decode("schema_version = 1\ncamera_corner = \"top-left\"\n")
+            .map(|settings| settings.camera_bubble.corner),
+        Ok(BubbleCorner::TopLeft)
+    );
+}
+
+#[test]
 fn encoded_settings_round_trip_including_special_characters() {
     let mut special = String::from(DIRECTORY);
     special.push(std::path::MAIN_SEPARATOR);
@@ -305,6 +340,7 @@ fn encoded_settings_round_trip_including_special_characters() {
         output_directory: Some(OutputDirectory::new(special).unwrap()),
         microphone_enabled_by_default: false,
         countdown_enabled: false,
+        ..RecordingSettings::default()
     };
     for value in [settings, example(), RecordingSettings::default()] {
         let text = schema::encode(&value).unwrap();

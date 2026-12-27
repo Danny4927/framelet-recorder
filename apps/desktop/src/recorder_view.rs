@@ -5,13 +5,24 @@
 
 use std::time::Duration;
 
-use framelet_capture_api::SourceDescriptor;
+use framelet_capture_api::{SourceDescriptor, SourceKind};
 use framelet_core::ports::{ErrorCategory, PortError};
 use framelet_core::{
-    ApplicationError, AudioLoss, CapabilityFailure, RecordingCapability, Recoverability,
+    ApplicationError, AudioLoss, CapabilityFailure, RecordingCapability, RecordingMode,
+    Recoverability, VideoLoss,
 };
 
-use crate::recorder::{MediaProblem, Outcome, Phase, RecorderStatus, RecordingFormat};
+use crate::recorder::{
+    Losses, MediaProblem, Outcome, Phase, RecorderStatus, RecordingFormat, RecordingFormats,
+};
+
+/// The modes in the order of the window's cards.
+pub const MODES: [RecordingMode; 4] = [
+    RecordingMode::Screen,
+    RecordingMode::Microphone,
+    RecordingMode::Webcam,
+    RecordingMode::ScreenAndWebcam,
+];
 
 /// How a message is presented.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -64,6 +75,14 @@ impl From<&RecorderStatus> for RecorderView {
             .outcome
             .as_ref()
             .map_or_else(Default::default, outcome_message);
+        let (message, tone) = if status.microphone_lost && message.is_empty() {
+            (
+                "Das Mikrofon wurde getrennt. Die Aufnahme läuft ohne Ton weiter.".to_owned(),
+                Tone::Warning,
+            )
+        } else {
+            (message, tone)
+        };
         Self {
             phase,
             headline,
@@ -87,12 +106,12 @@ fn elapsed_text(elapsed: Duration) -> String {
 const fn recoverability_text(recoverability: Recoverability) -> &'static str {
     match recoverability {
         Recoverability::Possible => {
-            " Der bis dahin aufgenommene Ton bleibt als temporäre Datei (.part) im Speicherort \
-             und lässt sich möglicherweise noch abspielen."
+            " Das bis dahin Aufgenommene bleibt als temporäre Datei (.part) im Speicherort und \
+             lässt sich unter „Unterbrochene Aufnahmen“ möglicherweise wiederherstellen."
         }
-        Recoverability::Nothing => " Es wurde kein Ton gesichert.",
+        Recoverability::Nothing => " Es wurde nichts gesichert.",
         Recoverability::Unknown => {
-            " Ob der bis dahin aufgenommene Ton erhalten ist, ließ sich nicht prüfen. Suche im \
+            " Ob das bis dahin Aufgenommene erhalten ist, ließ sich nicht prüfen. Suche im \
              Speicherort nach einer temporären Datei (.part)."
         }
     }
@@ -100,17 +119,27 @@ const fn recoverability_text(recoverability: Recoverability) -> &'static str {
 
 fn outcome_message(outcome: &Outcome) -> (String, Tone) {
     match outcome {
-        Outcome::Saved {
-            location,
-            loss: None,
-        } => (format!("Gespeichert: {location}"), Tone::Success),
-        Outcome::Saved {
-            location,
-            loss: Some(loss),
-        } => (
-            format!("Gespeichert: {location}\n{}", loss_text(*loss)),
-            Tone::Warning,
-        ),
+        Outcome::Saved { location, losses } => {
+            let mut text = format!("Gespeichert: {location}");
+            if *losses == Losses::default() {
+                return (text, Tone::Success);
+            }
+            let microphone = losses.microphone.then(|| {
+                "Das Mikrofon wurde während der Aufnahme getrennt; danach fehlt der Ton.".to_owned()
+            });
+            for loss in [
+                microphone,
+                losses.audio.map(audio_loss_text),
+                losses.video.map(video_loss_text),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                text.push('\n');
+                text.push_str(&loss);
+            }
+            (text, Tone::Warning)
+        }
         Outcome::Discarded(None) => ("Aufnahme verworfen.".to_owned(), Tone::Neutral),
         Outcome::Discarded(Some(_)) => (
             "Aufnahme verworfen, aber die temporäre Datei konnte nicht vollständig entfernt \
@@ -120,6 +149,14 @@ fn outcome_message(outcome: &Outcome) -> (String, Tone) {
         ),
         Outcome::NotStarted => (
             "Countdown abgebrochen, es wurde nichts aufgenommen.".to_owned(),
+            Tone::Neutral,
+        ),
+        // Dismissing the system's question is a decision, not a problem.
+        Outcome::Failed {
+            error: ApplicationError::CapabilityFailed { failure, .. },
+            ..
+        } if failure.error == PortError::SelectionCancelled => (
+            "Auswahl abgebrochen, es wurde nichts aufgenommen.".to_owned(),
             Tone::Neutral,
         ),
         Outcome::Failed {
@@ -139,7 +176,19 @@ fn outcome_message(outcome: &Outcome) -> (String, Tone) {
     }
 }
 
-fn loss_text(loss: AudioLoss) -> String {
+fn video_loss_text(loss: VideoLoss) -> String {
+    let pictures = if loss.dropped_frames == 1 {
+        "ein Bild wurde".to_owned()
+    } else {
+        format!("{} Bilder wurden", loss.dropped_frames)
+    };
+    format!(
+        "Achtung: {pictures} ausgelassen; das Video kann an diesen Stellen ruckeln. Möglicherweise \
+         war der Computer überlastet. Eine geringere Qualität hilft."
+    )
+}
+
+fn audio_loss_text(loss: AudioLoss) -> String {
     let places = if loss.discontinuities == 1 {
         "einer Stelle".to_owned()
     } else {
@@ -154,13 +203,23 @@ fn loss_text(loss: AudioLoss) -> String {
 fn application_error_text(error: &ApplicationError) -> String {
     match error {
         ApplicationError::CapabilityFailed { failure, .. } => failure_text(failure).to_owned(),
-        ApplicationError::SourceLost { .. } => {
-            "Das Mikrofon wurde getrennt oder liefert keinen Ton mehr. Prüfe die Verbindung und \
-             aktualisiere die Liste."
-                .to_owned()
+        ApplicationError::SourceLost { kind, .. } => match kind {
+            SourceKind::Microphone => {
+                "Das Mikrofon wurde getrennt oder liefert keinen Ton mehr. Prüfe die Verbindung \
+                 und aktualisiere die Liste."
+            }
+            SourceKind::Camera => {
+                "Die Kamera wurde getrennt oder liefert kein Bild mehr. Prüfe die Verbindung und \
+                 aktualisiere die Liste."
+            }
+            SourceKind::Screen => {
+                "Das aufgenommene Fenster wurde geschlossen, oder der Bildschirm ist nicht mehr \
+                 verfügbar."
+            }
         }
+        .to_owned(),
         ApplicationError::CapabilityUnavailable(_) => {
-            "Diese Aufnahmeart ist noch nicht verfügbar.".to_owned()
+            "Diese Aufnahmeart ist auf diesem Computer nicht verfügbar.".to_owned()
         }
         ApplicationError::CleanupIncomplete { .. } => {
             "Nicht alle Geräte oder Dateien konnten freigegeben werden.".to_owned()
@@ -175,24 +234,74 @@ fn application_error_text(error: &ApplicationError) -> String {
 }
 
 fn failure_text(failure: &CapabilityFailure) -> &'static str {
-    let microphone = failure.capability == RecordingCapability::MicrophoneCapture;
-    match failure.error.category() {
-        ErrorCategory::PermissionDenied if microphone => {
+    let category = failure.error.category();
+    match failure.capability {
+        RecordingCapability::ScreenCapture => source_failure_text(SourceKind::Screen, category),
+        RecordingCapability::CameraCapture => source_failure_text(SourceKind::Camera, category),
+        RecordingCapability::MicrophoneCapture => {
+            source_failure_text(SourceKind::Microphone, category)
+        }
+        RecordingCapability::MediaPipeline | RecordingCapability::Storage => None,
+    }
+    .unwrap_or_else(|| output_failure_text(failure.capability, category))
+}
+
+/// Text for a failure only this source can have.
+const fn source_failure_text(kind: SourceKind, category: ErrorCategory) -> Option<&'static str> {
+    Some(match (kind, category) {
+        (SourceKind::Microphone, ErrorCategory::PermissionDenied) => {
             "Der Zugriff auf das Mikrofon wurde verweigert. Erlaube ihn in den \
              Datenschutzeinstellungen des Betriebssystems."
         }
-        ErrorCategory::PermissionDenied => {
-            "In den Speicherort darf nicht geschrieben werden. Wähle einen anderen Ordner."
-        }
-        ErrorCategory::DeviceUnavailable => {
+        (SourceKind::Microphone, ErrorCategory::DeviceUnavailable) => {
             "Das Mikrofon ist nicht verfügbar. Prüfe die Verbindung und aktualisiere die Liste."
         }
-        ErrorCategory::CaptureFailed => {
+        (SourceKind::Microphone, ErrorCategory::CaptureFailed) => {
             "Das Mikrofon konnte nicht geöffnet werden. Möglicherweise verwendet es ein anderes \
              Programm."
         }
-        ErrorCategory::UnsupportedFormat => {
+        (SourceKind::Microphone, ErrorCategory::UnsupportedFormat) => {
             "Das Mikrofon bietet kein unterstütztes Audioformat. Wähle ein anderes."
+        }
+        (SourceKind::Camera, ErrorCategory::PermissionDenied) => {
+            "Der Zugriff auf die Kamera wurde verweigert. Erlaube ihn in den \
+             Datenschutzeinstellungen des Betriebssystems."
+        }
+        (SourceKind::Camera, ErrorCategory::DeviceUnavailable) => {
+            "Die Kamera ist nicht verfügbar. Prüfe die Verbindung und aktualisiere die Liste."
+        }
+        (SourceKind::Camera, ErrorCategory::CaptureFailed) => {
+            "Die Kamera konnte nicht geöffnet werden. Möglicherweise verwendet sie ein anderes \
+             Programm, oder der Zugriff ist in den Datenschutzeinstellungen gesperrt."
+        }
+        (SourceKind::Camera, ErrorCategory::UnsupportedFormat) => {
+            "Die Kamera bietet kein unterstütztes Bildformat. Wähle eine andere."
+        }
+        (SourceKind::Screen, ErrorCategory::PermissionDenied) => {
+            "Die Bildschirmaufnahme wurde vom Betriebssystem verweigert."
+        }
+        (SourceKind::Screen, ErrorCategory::DeviceUnavailable) => {
+            "Der Bildschirm oder das Fenster ist nicht mehr da. Aktualisiere die Liste und wähle \
+             erneut."
+        }
+        (SourceKind::Screen, ErrorCategory::CaptureFailed) => {
+            "Der Bildschirm oder das Fenster konnte nicht aufgenommen werden. Ein minimiertes \
+             Fenster liefert kein Bild; stelle es wieder her."
+        }
+        (SourceKind::Screen, ErrorCategory::UnsupportedFormat) if cfg!(windows) => {
+            "Dieses Windows unterstützt die Bildschirmaufnahme nicht."
+        }
+        (SourceKind::Screen, ErrorCategory::UnsupportedFormat) => {
+            "Die Bildschirmaufnahme braucht eine Wayland-Sitzung mit XDG-Portal und PipeWire."
+        }
+        _ => return None,
+    })
+}
+
+fn output_failure_text(capability: RecordingCapability, category: ErrorCategory) -> &'static str {
+    match category {
+        ErrorCategory::PermissionDenied => {
+            "In den Speicherort darf nicht geschrieben werden. Wähle einen anderen Ordner."
         }
         ErrorCategory::InsufficientDiskSpace => {
             "Der Datenträger ist voll. Schaffe Platz oder wähle einen anderen Ordner."
@@ -201,23 +310,53 @@ fn failure_text(failure: &CapabilityFailure) -> &'static str {
             "Auf den Speicherort konnte nicht zugegriffen werden. Prüfe den Ordner oder wähle \
              einen anderen."
         }
-        ErrorCategory::EncoderFailed => "Die Audiodatei konnte nicht geschrieben werden.",
+        ErrorCategory::EncoderFailed => "Die Datei konnte nicht geschrieben werden.",
         ErrorCategory::PipelineOverrun => {
             "Ton ging verloren, weil der Computer überlastet war. Schließe andere Programme und \
              versuche es erneut."
         }
         ErrorCategory::SourceSelectionCancelled => "Die Auswahl wurde abgebrochen.",
-        ErrorCategory::Internal if failure.capability == RecordingCapability::Storage => {
+        ErrorCategory::DeviceUnavailable
+        | ErrorCategory::CaptureFailed
+        | ErrorCategory::UnsupportedFormat => "Diese Aufnahme ist hier nicht möglich.",
+        ErrorCategory::Internal if matches!(capability, RecordingCapability::Storage) => {
             "Der Speicherort ist nicht verwendbar. Wähle einen anderen Ordner."
         }
         ErrorCategory::Internal => "Interner Fehler im Aufnahmeablauf.",
     }
 }
 
+/// Why the camera shows no picture.
+pub fn preview_failure_text(error: &PortError) -> &'static str {
+    source_failure_text(SourceKind::Camera, error.category()).unwrap_or(
+        "Die Kamera liefert kein Bild. Aktualisiere die Liste, um es erneut zu versuchen.",
+    )
+}
+
 /// Tells before a recording in which format it will be saved, or why nothing
-/// can be recorded.
-pub fn format_message(media: Result<RecordingFormat, MediaProblem>) -> (String, Tone) {
-    match media {
+/// can be recorded in this mode.
+pub fn format_message(
+    media: Result<RecordingFormats, MediaProblem>,
+    mode: RecordingMode,
+) -> (String, Tone) {
+    let video = mode != RecordingMode::Microphone;
+    let format = match media {
+        Ok(formats) if video => match formats.video {
+            Some(format) => Ok(format),
+            None => {
+                return (
+                    "Aufnahmen mit Bild sind nicht möglich: Auf diesem Computer arbeitet kein \
+                     Video-Encoder. Mikrofonaufnahmen funktionieren."
+                        .to_owned(),
+                    Tone::Error,
+                );
+            }
+        },
+        Ok(formats) => Ok(formats.sound),
+        Err(problem) => Err(problem),
+    };
+    let encoder = if video { "H.264" } else { "AAC" };
+    match format {
         Ok(RecordingFormat {
             name,
             is_fallback: false,
@@ -230,7 +369,7 @@ pub fn format_message(media: Result<RecordingFormat, MediaProblem>) -> (String, 
             is_fallback: true,
         }) => (
             format!(
-                "Dieses Windows bietet keinen AAC-Encoder. Aufnahmen werden deshalb als {name} \
+                "Dieses Windows bietet keinen {encoder}-Encoder. Aufnahmen werden deshalb als {name} \
                  gespeichert; nicht jedes Programm kann das abspielen."
             ),
             Tone::Warning,
@@ -256,22 +395,30 @@ pub fn format_message(media: Result<RecordingFormat, MediaProblem>) -> (String, 
     }
 }
 
-/// Text below the microphone selection; empty when there is nothing to say.
-pub fn microphones_message(result: &Result<Vec<SourceDescriptor>, PortError>) -> String {
-    match result {
-        Ok(sources) if sources.is_empty() => {
-            "Kein Mikrofon gefunden. Schließe eines an und aktualisiere die Liste.".to_owned()
+/// Text below a source selection; empty when there is nothing to say.
+pub fn sources_message(
+    kind: SourceKind,
+    result: &Result<Vec<SourceDescriptor>, PortError>,
+) -> String {
+    let text = match (kind, result) {
+        (_, Ok(sources)) if !sources.is_empty() => "",
+        (SourceKind::Microphone, Ok(_)) => {
+            "Kein Mikrofon gefunden. Schließe eines an und aktualisiere die Liste."
         }
-        Ok(_) => String::new(),
-        Err(error) => match error.category() {
-            ErrorCategory::PermissionDenied => {
-                "Der Zugriff auf Mikrofone wurde verweigert. Erlaube ihn in den \
-                 Datenschutzeinstellungen des Betriebssystems."
-            }
-            _ => "Die Mikrofone konnten nicht ermittelt werden. Läuft der Audiodienst?",
+        (SourceKind::Camera, Ok(_)) => {
+            "Keine Kamera gefunden. Schließe eine an und aktualisiere die Liste."
         }
-        .to_owned(),
-    }
+        (SourceKind::Screen, Ok(_)) => "Kein Bildschirm gefunden.",
+        (_, Err(error @ (PortError::PermissionDenied | PortError::Unsupported(_)))) => {
+            source_failure_text(kind, error.category()).unwrap_or_default()
+        }
+        (SourceKind::Microphone, Err(_)) => {
+            "Die Mikrofone konnten nicht ermittelt werden. Läuft der Audiodienst?"
+        }
+        (SourceKind::Camera, Err(_)) => "Die Kameras konnten nicht ermittelt werden.",
+        (SourceKind::Screen, Err(_)) => "Bildschirme und Fenster konnten nicht ermittelt werden.",
+    };
+    text.to_owned()
 }
 
 /// Position to select after a refresh: the previously selected device if it
@@ -288,7 +435,7 @@ pub fn selected_index(sources: &[SourceDescriptor], previous: Option<&str>) -> O
 
 /// Names for the selection list; equal names get a number so that the user
 /// can tell the entries apart.
-pub fn microphone_names(sources: &[SourceDescriptor]) -> Vec<String> {
+pub fn source_names(sources: &[SourceDescriptor]) -> Vec<String> {
     sources
         .iter()
         .enumerate()
@@ -307,7 +454,7 @@ pub fn microphone_names(sources: &[SourceDescriptor]) -> Vec<String> {
 mod tests {
     use std::collections::HashSet;
 
-    use framelet_capture_api::{SourceId, SourceKind};
+    use framelet_capture_api::SourceId;
     use framelet_core::RecordingId;
 
     use super::*;
@@ -364,11 +511,14 @@ mod tests {
 
     #[test]
     fn audio_loss_turns_success_into_a_warning() {
-        let saved = |loss| {
+        let saved = |audio| {
             RecorderView::from(&RecorderStatus {
                 outcome: Some(Outcome::Saved {
                     location: "/v/a.webm".into(),
-                    loss,
+                    losses: Losses {
+                        audio,
+                        ..Losses::default()
+                    },
                 }),
                 ..RecorderStatus::default()
             })
@@ -415,7 +565,7 @@ mod tests {
             view.message
         });
         assert!(texts[0].contains(".part") && texts[0].contains("möglicherweise"));
-        assert!(texts[1].contains("kein Ton gesichert") && !texts[1].contains(".part"));
+        assert!(texts[1].contains("nichts gesichert") && !texts[1].contains(".part"));
         assert!(texts[2].contains("nicht prüfen"));
         assert_eq!(texts.iter().collect::<HashSet<_>>().len(), texts.len());
     }
@@ -485,33 +635,157 @@ mod tests {
 
     #[test]
     fn the_format_or_the_reason_against_recording_is_shown() {
-        let format = |is_fallback| {
-            Ok(RecordingFormat {
-                name: "WebM",
-                is_fallback,
+        let formats = |is_fallback| {
+            Ok(RecordingFormats {
+                sound: RecordingFormat {
+                    name: "M4A",
+                    is_fallback,
+                },
+                video: Some(RecordingFormat {
+                    name: "WebM",
+                    is_fallback,
+                }),
             })
         };
-        let (normal, tone) = format_message(format(false));
-        assert_eq!(normal, "Aufnahmen werden als WebM gespeichert.");
+        let (sound, tone) = format_message(formats(false), RecordingMode::Microphone);
+        assert_eq!(sound, "Aufnahmen werden als M4A gespeichert.");
         assert_eq!(tone, Tone::Neutral);
-        let (fallback, tone) = format_message(format(true));
-        assert!(fallback.contains("AAC") && fallback.contains("als WebM"));
+        let (video, _) = format_message(formats(false), RecordingMode::Screen);
+        assert_eq!(video, "Aufnahmen werden als WebM gespeichert.");
+        let (fallback, tone) = format_message(formats(true), RecordingMode::Webcam);
+        assert!(fallback.contains("H.264") && fallback.contains("als WebM"));
         assert_eq!(tone, Tone::Warning);
-        let (missing, tone) = format_message(Err(MediaProblem::NotInstalled));
-        assert!(missing.contains("nicht möglich") && missing.contains("Installiere"));
-        assert_eq!(tone, Tone::Error);
-        let (refused, tone) = format_message(Err(MediaProblem::Refused));
-        assert!(refused.contains("nicht möglich") && refused != missing);
-        assert_eq!(tone, Tone::Error);
+        assert!(
+            format_message(formats(true), RecordingMode::Microphone)
+                .0
+                .contains("AAC")
+        );
+        for mode in MODES {
+            let (missing, tone) = format_message(Err(MediaProblem::NotInstalled), mode);
+            assert!(missing.contains("nicht möglich") && missing.contains("Installiere"));
+            assert_eq!(tone, Tone::Error);
+            let (refused, tone) = format_message(Err(MediaProblem::Refused), mode);
+            assert!(refused.contains("nicht möglich") && refused != missing);
+            assert_eq!(tone, Tone::Error);
+        }
+    }
+
+    #[test]
+    fn without_a_video_encoder_only_sound_is_offered() {
+        let media = Ok(RecordingFormats {
+            sound: RecordingFormat {
+                name: "M4A",
+                is_fallback: false,
+            },
+            video: None,
+        });
+        for mode in MODES {
+            let (text, tone) = format_message(media, mode);
+            let possible = mode == RecordingMode::Microphone;
+            assert_eq!(tone == Tone::Neutral, possible);
+            assert_eq!(text.contains("nicht möglich"), !possible, "{text}");
+        }
+    }
+
+    #[test]
+    fn every_kind_of_loss_is_named() {
+        let view = RecorderView::from(&RecorderStatus {
+            outcome: Some(Outcome::Saved {
+                location: "/v/a.webm".into(),
+                losses: Losses {
+                    audio: Some(AudioLoss {
+                        lost_frames: 480,
+                        discontinuities: 1,
+                    }),
+                    video: Some(VideoLoss { dropped_frames: 7 }),
+                    microphone: true,
+                },
+            }),
+            ..RecorderStatus::default()
+        });
+        assert_eq!(view.tone, Tone::Warning);
+        for part in [
+            "/v/a.webm",
+            "getrennt",
+            "einer Stelle fehlt Ton",
+            "7 Bilder",
+        ] {
+            assert!(view.message.contains(part), "{}", view.message);
+        }
+    }
+
+    #[test]
+    fn a_running_recording_tells_that_its_microphone_is_gone() {
+        let view = RecorderView::from(&RecorderStatus {
+            phase: Phase::Recording,
+            microphone_lost: true,
+            ..RecorderStatus::default()
+        });
+        assert_eq!(view.tone, Tone::Warning);
+        assert!(view.message.contains("ohne Ton weiter"));
+    }
+
+    #[test]
+    fn dismissing_the_system_question_is_no_error() {
+        let view = RecorderView::from(&failed(
+            RecordingCapability::ScreenCapture,
+            PortError::SelectionCancelled,
+        ));
+        assert_eq!(view.tone, Tone::Neutral);
+        assert!(view.message.contains("nichts aufgenommen"));
+    }
+
+    #[test]
+    fn sources_have_their_own_messages() {
+        let kinds = [
+            SourceKind::Screen,
+            SourceKind::Camera,
+            SourceKind::Microphone,
+        ];
+        let mut texts = HashSet::new();
+        for kind in kinds {
+            for error in [
+                PortError::PermissionDenied,
+                PortError::Unsupported("adapter detail".into()),
+                PortError::CaptureFailed("adapter detail".into()),
+            ] {
+                let text = sources_message(kind, &Err(error));
+                assert!(!text.is_empty() && !text.contains("adapter"));
+                assert!(texts.insert(text));
+            }
+            assert!(texts.insert(sources_message(kind, &Ok(Vec::new()))));
+            let lost = RecorderView::from(&RecorderStatus {
+                outcome: Some(Outcome::Failed {
+                    error: ApplicationError::SourceLost {
+                        kind,
+                        additional_failures: Vec::new(),
+                    },
+                    recoverability: None,
+                }),
+                ..RecorderStatus::default()
+            });
+            assert!(texts.insert(lost.message));
+        }
+        assert!(!preview_failure_text(&PortError::Failed("adapter".into())).contains("adapter"));
     }
 
     #[test]
     fn missing_microphones_are_explained() {
-        assert_eq!(microphones_message(&Ok(vec![source("a", "A")])), "");
-        assert!(microphones_message(&Ok(Vec::new())).contains("Kein Mikrofon"));
-        assert!(microphones_message(&Err(PortError::PermissionDenied)).contains("verweigert"));
+        assert_eq!(
+            sources_message(SourceKind::Microphone, &Ok(vec![source("a", "A")])),
+            ""
+        );
+        assert!(sources_message(SourceKind::Microphone, &Ok(Vec::new())).contains("Kein Mikrofon"));
         assert!(
-            microphones_message(&Err(PortError::CaptureFailed("x".into()))).contains("Audiodienst")
+            sources_message(SourceKind::Microphone, &Err(PortError::PermissionDenied))
+                .contains("verweigert")
+        );
+        assert!(
+            sources_message(
+                SourceKind::Microphone,
+                &Err(PortError::CaptureFailed("x".into()))
+            )
+            .contains("Audiodienst")
         );
     }
 
@@ -531,6 +805,6 @@ mod tests {
             source("b", "Intern"),
             source("c", "USB"),
         ];
-        assert_eq!(microphone_names(&sources), ["USB (1)", "Intern", "USB (2)"]);
+        assert_eq!(source_names(&sources), ["USB (1)", "Intern", "USB (2)"]);
     }
 }

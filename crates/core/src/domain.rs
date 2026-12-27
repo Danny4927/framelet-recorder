@@ -8,6 +8,8 @@ use std::fmt;
 
 pub use framelet_capture_api::SourceKind;
 
+use crate::composition::{CameraBubble, VideoQuality};
+
 /// Stable identity of a recording session.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct RecordingId(u64);
@@ -80,6 +82,8 @@ pub enum Recoverability {
 pub struct RecordingConfiguration {
     mode: RecordingMode,
     include_microphone: bool,
+    video_quality: VideoQuality,
+    camera_bubble: CameraBubble,
 }
 
 impl RecordingConfiguration {
@@ -91,7 +95,37 @@ impl RecordingConfiguration {
         Ok(Self {
             mode,
             include_microphone,
+            video_quality: VideoQuality::default(),
+            camera_bubble: CameraBubble::default(),
         })
+    }
+    /// Records video in this quality. Without effect on sound recordings.
+    #[must_use]
+    pub const fn with_video_quality(mut self, quality: VideoQuality) -> Self {
+        self.video_quality = quality;
+        self
+    }
+    /// Shows the camera here in screen + webcam recordings. Without effect in
+    /// every other mode.
+    #[must_use]
+    pub const fn with_camera_bubble(mut self, bubble: CameraBubble) -> Self {
+        self.camera_bubble = bubble;
+        self
+    }
+    /// Returns the quality of the recorded video.
+    #[must_use]
+    pub const fn video_quality(&self) -> VideoQuality {
+        self.video_quality
+    }
+    /// Returns place and size of the camera in screen + webcam recordings.
+    #[must_use]
+    pub const fn camera_bubble(&self) -> CameraBubble {
+        self.camera_bubble
+    }
+    /// Returns whether the recording has a picture and not only sound.
+    #[must_use]
+    pub const fn records_video(&self) -> bool {
+        !matches!(self.mode, RecordingMode::Microphone)
     }
     /// Returns the selected recording mode.
     #[must_use]
@@ -285,9 +319,7 @@ impl RecordingSession {
     /// Only a finalizing session that records a screen or camera can lose video.
     pub fn record_video_loss(&mut self, loss: VideoLoss) -> Result<(), DomainError> {
         self.require_state(RecordingState::Finalizing)?;
-        if !self.configuration.requires_source(SourceKind::Screen)
-            && !self.configuration.requires_source(SourceKind::Camera)
-        {
+        if !self.configuration.records_video() {
             return Err(DomainError::UnexpectedSource(SourceKind::Screen));
         }
         self.video_loss = Some(loss);
@@ -532,6 +564,25 @@ mod tests {
             RecordingConfiguration::new(RecordingMode::Microphone, true),
             Err(DomainError::MicrophoneAlreadyIsRecordingSource)
         );
+    }
+
+    #[test]
+    fn video_choices_are_kept_and_default_to_the_specification() {
+        use crate::composition::{BubbleCorner, BubbleSize};
+        let plain = config(RecordingMode::ScreenAndWebcam, true);
+        assert_eq!(plain.video_quality(), VideoQuality::Standard);
+        assert_eq!(plain.camera_bubble(), CameraBubble::default());
+        let bubble = CameraBubble {
+            corner: BubbleCorner::TopLeft,
+            size: BubbleSize::Large,
+        };
+        let chosen = plain
+            .with_video_quality(VideoQuality::High)
+            .with_camera_bubble(bubble);
+        assert_eq!(chosen.video_quality(), VideoQuality::High);
+        assert_eq!(chosen.camera_bubble(), bubble);
+        assert!(chosen.records_video() && chosen.includes_microphone());
+        assert!(!config(RecordingMode::Microphone, false).records_video());
     }
 
     #[test]

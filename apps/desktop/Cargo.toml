@@ -10,6 +10,7 @@ build = "build.rs"
 framelet-core = { path = "../../crates/core", version = "0.1.0" }
 framelet-capture-api = { path = "../../crates/capture-api", version = "0.1.0" }
 framelet-capture-audio = { path = "../../crates/capture-audio", version = "0.1.0" }
+framelet-capture-gstreamer = { path = "../../crates/capture-gstreamer", version = "0.1.0" }
 framelet-folder-dialog = { path = "../../crates/folder-dialog", version = "0.1.0" }
 framelet-media-gstreamer = { path = "../../crates/media-gstreamer", version = "0.1.0" }
 framelet-settings = { path = "../../crates/settings", version = "0.1.0" }

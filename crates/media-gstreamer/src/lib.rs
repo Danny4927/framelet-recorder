@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 //! Media pipeline that encodes recordings with GStreamer (ADR-0031).
 //!
-//! Implements [`MediaPipelinePort`] for the microphone mode, as AAC in MP4 on
-//! Windows and as Opus in WebM elsewhere (ADR-0030), and rejects every other
-//! configuration with [`PortError::Unsupported`]. This is the only crate that
-//! may name GStreamer; none of its types crosses the port.
+//! Implements [`MediaPipelinePort`] for all recording modes, as MP4 with H.264
+//! and AAC on Windows and as WebM with VP9 and Opus elsewhere (ADR-0030).
+//! Where no video encoder works, modes with a picture are rejected with
+//! [`PortError::Unsupported`]. No GStreamer type crosses the port.
 //!
 //! GStreamer runs only in a process whose environment follows a
 //! [`PluginPolicy`]. The application gets there with [`prepare_process`].
@@ -18,60 +18,127 @@
 //! fixed time even if the encoder is too slow (ADR-0035): ten seconds for the
 //! queued audio and ten for finishing the file.
 
+mod compose;
 mod format;
 mod pipeline;
 mod plugin_policy;
 mod process;
+mod video_pipeline;
+mod video_worker;
 mod worker;
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::JoinHandle;
 
 use framelet_core::data_plane::{
-    AudioStream, MAX_AUDIO_QUEUE_CAPACITY, StreamCapacities, media_inputs,
+    MAX_AUDIO_QUEUE_CAPACITY, MediaStreams, StreamCapacities, media_inputs,
 };
 use framelet_core::ports::{
     ClosedOutput, MediaPipelinePort, MediaSessionId, MonotonicClock, OutputTarget, PortError,
     PreparedMedia,
 };
-use framelet_core::{RecordingConfiguration, RecordingId, RecordingMode};
+use framelet_core::{RecordingConfiguration, RecordingId};
 
-pub use format::MicrophoneFormat;
+pub use format::{MicrophoneFormat, VideoFormat};
 pub use plugin_policy::{MediaRuntime, PluginPolicy, PolicyError};
 pub use process::{PreparedProcess, ProcessStart, prepare_process};
 
-use pipeline::{AudioPipeline, Interrupt, map_io_error};
+use pipeline::{Interrupt, Unfinished, map_io_error};
+use video_worker::{Layer, Scene, VideoWorker};
 use worker::{Command, Worker};
 
 /// Pause/resume commands that may wait for the worker.
 const COMMAND_CAPACITY: usize = 16;
+/// Pictures that may wait for the worker, per source. A picture of the
+/// largest size takes 8 MB, so this is deliberately little.
+const VIDEO_QUEUE_CAPACITY: usize = 4;
+
+type Encoded = Result<Box<dyn Unfinished>, PortError>;
 
 enum Stage {
-    Prepared(AudioStream),
+    Prepared(MediaStreams),
     Running {
         commands: SyncSender<Command>,
         interrupt: Arc<Interrupt>,
-        worker: JoinHandle<Result<AudioPipeline, PortError>>,
+        worker: JoinHandle<Encoded>,
         paused: bool,
     },
-    Drained(AudioPipeline),
+    Drained(Box<dyn Unfinished>),
     Failed(PortError),
 }
 
 struct Session {
+    configuration: RecordingConfiguration,
     target: OutputTarget,
     stage: Stage,
 }
 
-/// Records one microphone to a compressed file.
+impl Session {
+    /// The worker of this recording: one for sound alone and one for
+    /// everything with a picture.
+    fn work(
+        &self,
+        streams: MediaStreams,
+        (encoding, video): (&'static str, Option<VideoFormat>),
+        commands: Receiver<Command>,
+        interrupt: &Arc<Interrupt>,
+        clock: Arc<dyn MonotonicClock>,
+    ) -> Result<Box<dyn FnOnce() -> Encoded + Send>, PortError> {
+        let missing = || PortError::InvalidInput("a media stream is missing".into());
+        let interrupt = Arc::clone(interrupt);
+        let path = self.target.as_path().to_path_buf();
+        let MediaStreams {
+            screen,
+            camera,
+            microphone,
+        } = streams;
+        let bubble = self.configuration.camera_bubble();
+        let scene = match (screen, camera) {
+            (None, None) => {
+                let worker = Worker {
+                    stream: microphone.ok_or_else(missing)?,
+                    commands,
+                    interrupt,
+                    origin: clock.now(),
+                    clock,
+                    encoding,
+                    path,
+                };
+                return Ok(Box::new(move || worker.run()));
+            }
+            (Some(screen), camera) => Scene {
+                background: Layer::new(screen),
+                camera: camera.map(|camera| (Layer::new(camera), bubble)),
+            },
+            (None, Some(camera)) => Scene {
+                background: Layer::new(camera),
+                camera: None,
+            },
+        };
+        let worker = VideoWorker {
+            scene,
+            microphone,
+            commands,
+            interrupt,
+            clock,
+            format: video.ok_or_else(missing)?,
+            quality: self.configuration.video_quality(),
+            path,
+        };
+        Ok(Box::new(move || worker.run()))
+    }
+}
+
+/// Records the chosen sources to one compressed file.
 pub struct GStreamerMediaPipeline {
     clock: Arc<dyn MonotonicClock>,
     /// GStreamer elements between the raw audio and the file.
     encoding: &'static str,
+    video: Option<VideoFormat>,
     next_session: u64,
     sessions: HashMap<MediaSessionId, Session>,
 }
@@ -84,6 +151,7 @@ impl GStreamerMediaPipeline {
         Self {
             clock,
             encoding: runtime.microphone_format().encoding(),
+            video: runtime.video_format(),
             next_session: 1,
             sessions: HashMap::new(),
         }
@@ -142,7 +210,7 @@ fn check_candidate(path: &Path) -> Result<(), PortError> {
         .map_err(|error| map_io_error(&error))
 }
 
-fn join(worker: JoinHandle<Result<AudioPipeline, PortError>>) -> Result<AudioPipeline, PortError> {
+fn join(worker: JoinHandle<Encoded>) -> Encoded {
     worker
         .join()
         .unwrap_or_else(|_| Err(PortError::Failed("the recording worker panicked".into())))
@@ -166,21 +234,18 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
         configuration: &RecordingConfiguration,
         target: &OutputTarget,
     ) -> Result<PreparedMedia, PortError> {
-        if configuration.mode() != RecordingMode::Microphone {
+        if configuration.records_video() && self.video.is_none() {
             return Err(PortError::Unsupported(
-                "only microphone recordings are encoded so far".into(),
+                "no video encoder works on this system".into(),
             ));
         }
         let (sinks, streams) = media_inputs(
             configuration,
             StreamCapacities {
-                video: 1,
+                video: VIDEO_QUEUE_CAPACITY,
                 audio: MAX_AUDIO_QUEUE_CAPACITY,
             },
         )?;
-        let stream = streams
-            .microphone
-            .ok_or_else(|| PortError::InvalidInput("microphone stream is missing".into()))?;
         check_candidate(target.as_path())?;
         let session = MediaSessionId::new(format!("gstreamer-{}", self.next_session))?;
         self.next_session = self
@@ -190,8 +255,9 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
         self.sessions.insert(
             session.clone(),
             Session {
+                configuration: configuration.clone(),
                 target: target.clone(),
-                stage: Stage::Prepared(stream),
+                stage: Stage::Prepared(streams),
             },
         );
         Ok(PreparedMedia { session, sinks })
@@ -199,12 +265,12 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
 
     fn start(&mut self, id: &MediaSessionId) -> Result<(), PortError> {
         let clock = Arc::clone(&self.clock);
-        let encoding = self.encoding;
+        let (encoding, video) = (self.encoding, self.video);
         let session = self.session(id)?;
         let placeholder =
             Stage::Failed(PortError::Failed("the media session did not start".into()));
-        let stream = match std::mem::replace(&mut session.stage, placeholder) {
-            Stage::Prepared(stream) => stream,
+        let streams = match std::mem::replace(&mut session.stage, placeholder) {
+            Stage::Prepared(streams) => streams,
             other => {
                 session.stage = other;
                 return Err(PortError::InvalidInput(
@@ -214,18 +280,10 @@ impl MediaPipelinePort for GStreamerMediaPipeline {
         };
         let (commands, receiver) = sync_channel(COMMAND_CAPACITY);
         let interrupt = Arc::new(Interrupt::default());
-        let worker = Worker {
-            stream,
-            commands: receiver,
-            interrupt: Arc::clone(&interrupt),
-            origin: clock.now(),
-            clock,
-            encoding,
-            path: session.target.as_path().to_path_buf(),
-        };
+        let work = session.work(streams, (encoding, video), receiver, &interrupt, clock)?;
         let worker = match std::thread::Builder::new()
             .name("framelet-media".into())
-            .spawn(move || worker.run())
+            .spawn(work)
         {
             Ok(worker) => worker,
             Err(error) => {

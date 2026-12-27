@@ -7,14 +7,15 @@
 //! case and the recovery scan is injected, so this module names no concrete
 //! adapter and its tests run with fakes.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use framelet_core::ports::PortError;
+use framelet_core::recovery::InterruptedRecording;
 use framelet_core::settings::{OutputDirectory, OutputLocation};
 use framelet_core::{RecordingSettingsApplication, SettingsSnapshot};
 
-/// Result of a recovery scan: the orphaned temporary files found.
-pub type RecoveryScan = Result<Vec<PathBuf>, PortError>;
+/// Result of a recovery scan: the interrupted recordings found.
+pub type RecoveryScan = Result<Vec<InterruptedRecording>, PortError>;
 
 /// Everything the UI needs after startup.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -32,7 +33,7 @@ pub fn run_startup(
     application: &RecordingSettingsApplication,
     platform_default: Option<OutputDirectory>,
     settings_file: Option<PathBuf>,
-    scan: impl FnOnce(&Path) -> RecoveryScan,
+    scan: impl FnOnce(&OutputDirectory) -> RecoveryScan,
 ) -> StartupReport {
     let snapshot = application.load(platform_default);
     let recovery = scan_location(&snapshot.output_location, scan);
@@ -46,11 +47,9 @@ pub fn run_startup(
 /// Scans the resolved location, or returns `None` when there is none.
 pub fn scan_location(
     location: &OutputLocation,
-    scan: impl FnOnce(&Path) -> RecoveryScan,
+    scan: impl FnOnce(&OutputDirectory) -> RecoveryScan,
 ) -> Option<RecoveryScan> {
-    location
-        .directory()
-        .map(|directory| scan(directory.as_path()))
+    location.directory().map(scan)
 }
 
 #[cfg(test)]
@@ -88,6 +87,7 @@ mod tests {
             output_directory: Some(directory(STORED)),
             microphone_enabled_by_default: false,
             countdown_enabled: false,
+            ..RecordingSettings::default()
         })
         .unwrap();
         let scanned = RefCell::new(None);
@@ -95,12 +95,12 @@ mod tests {
             &application(&fake),
             Some(directory(DEFAULT)),
             None,
-            |path| {
-                *scanned.borrow_mut() = Some(path.to_path_buf());
+            |directory| {
+                *scanned.borrow_mut() = Some(directory.clone());
                 Ok(Vec::new())
             },
         );
-        assert_eq!(scanned.into_inner(), Some(PathBuf::from(STORED)));
+        assert_eq!(scanned.into_inner(), Some(directory(STORED)));
         assert_eq!(report.recovery, Some(Ok(Vec::new())));
     }
 

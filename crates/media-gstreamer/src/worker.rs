@@ -11,7 +11,7 @@ use framelet_core::audio_track::AudioTrack;
 use framelet_core::data_plane::{AudioPacket, AudioStream, Received};
 use framelet_core::ports::{MonotonicClock, PortError};
 
-use crate::pipeline::{AudioPipeline, Interrupt};
+use crate::pipeline::{AudioPipeline, Interrupt, Unfinished};
 
 /// Upper bound for reacting to a command, an abort, or an encoder error.
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -48,7 +48,7 @@ impl Worker {
     /// Consumes the stream until it ended and returns the pipeline, whose
     /// file still has to be finished. When the input was the problem, the
     /// audio up to then is completed, so storage keeps a playable candidate.
-    pub fn run(self) -> Result<AudioPipeline, PortError> {
+    pub fn run(self) -> Result<Box<dyn Unfinished>, PortError> {
         let mut recording = Recording {
             clock: Arc::clone(&self.clock),
             track: AudioTrack::new(self.origin),
@@ -57,11 +57,11 @@ impl Worker {
         };
         let result = recording.consume(self);
         match (result, recording.pipeline) {
-            (Ok(()), Some(pipeline)) => Ok(pipeline),
+            (Ok(()), Some(pipeline)) => Ok(Box::new(pipeline)),
             (Ok(()), None) => Err(PortError::EncoderFailed("no audio was received".into())),
             (Err(error), Some(pipeline)) if !recording.broken => {
                 // Best effort: the original failure is what gets reported.
-                let _ = pipeline.finish();
+                let _ = Box::new(pipeline).finish();
                 Err(error)
             }
             (Err(error), _) => Err(error),

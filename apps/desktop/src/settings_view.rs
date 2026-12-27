@@ -5,13 +5,17 @@
 //! in UI text, never in logs.
 
 use std::path::Path;
+use std::time::Duration;
 
-use framelet_core::ChooseDirectoryError;
 use framelet_core::ports::PortError;
+use framelet_core::recovery::{InterruptedRecording, RecoveryError};
 use framelet_core::settings::{
     OutputDirectoryViolation, OutputLocation, SettingsError, SettingsIoFailure,
 };
 
+use framelet_core::{ChooseDirectoryError, RecordingArtifact};
+
+use crate::recorder_view::Tone;
 use crate::startup::{RecoveryScan, StartupReport};
 
 /// Property values for the main window after startup.
@@ -23,12 +27,6 @@ pub struct StartupView {
     pub output_origin: String,
     /// Settings problem to show; empty when there is none.
     pub settings_message: String,
-    /// Whether the recovery scan button can be used.
-    pub recovery_enabled: bool,
-    /// Short recovery scan result.
-    pub recovery_message: String,
-    /// Status line.
-    pub status_message: String,
 }
 
 impl From<&StartupReport> for StartupView {
@@ -40,18 +38,10 @@ impl From<&StartupReport> for StartupView {
             .as_ref()
             .map(|error| settings_error_message(error, report.settings_file.as_deref()))
             .unwrap_or_default();
-        let RecoveryView {
-            enabled: recovery_enabled,
-            message: recovery_message,
-            status: status_message,
-        } = RecoveryView::from(report.recovery.as_ref());
         Self {
             output_directory,
             output_origin,
             settings_message,
-            recovery_enabled,
-            recovery_message,
-            status_message,
         }
     }
 }
@@ -74,15 +64,106 @@ pub fn location_texts(location: &OutputLocation) -> (String, String) {
     (directory, origin.to_owned())
 }
 
-/// Recovery button state and texts after a scan attempt.
+/// Recovery controls and texts after a scan attempt.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecoveryView {
     /// Whether the scan button can be used again.
     pub enabled: bool,
-    /// Short recovery scan result.
+    /// Scan result.
     pub message: String,
-    /// Status line.
-    pub status: String,
+    pub tone: Tone,
+    /// Texts of the recordings found, in the order of the scan.
+    pub entries: Vec<RecoveryEntry>,
+}
+
+/// Texts of an interrupted recording.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryEntry {
+    pub label: String,
+    pub detail: String,
+    /// An empty file can only be deleted.
+    pub restorable: bool,
+}
+
+impl From<&InterruptedRecording> for RecoveryEntry {
+    fn from(recording: &InterruptedRecording) -> Self {
+        let age = recording.age.map_or_else(
+            || "Zeitpunkt unbekannt".to_owned(),
+            |age| format!("Zuletzt geschrieben {}", age_text(age)),
+        );
+        let detail = if recording.holds_media() {
+            format!("{age}, {}", size_text(recording.bytes))
+        } else {
+            format!("{age}, leer")
+        };
+        Self {
+            label: recording.file_name.clone(),
+            detail,
+            restorable: recording.holds_media(),
+        }
+    }
+}
+
+fn age_text(age: Duration) -> String {
+    let minutes = age.as_secs() / 60;
+    let (hours, days) = (minutes / 60, minutes / 60 / 24);
+    match (days, hours, minutes) {
+        (0, 0, 0) => "gerade eben".to_owned(),
+        (0, 0, 1) => "vor einer Minute".to_owned(),
+        (0, 0, minutes) => format!("vor {minutes} Minuten"),
+        (0, 1, _) => "vor einer Stunde".to_owned(),
+        (0, hours, _) => format!("vor {hours} Stunden"),
+        (1, ..) => "vor einem Tag".to_owned(),
+        (days, ..) => format!("vor {days} Tagen"),
+    }
+}
+
+fn size_text(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} Byte"),
+        1_000..1_000_000 => format!("{} kB", bytes / 1_000),
+        _ => format!("{} MB", bytes / 1_000_000),
+    }
+}
+
+/// Result of restoring an interrupted recording.
+pub fn restored_message(result: &Result<RecordingArtifact, RecoveryError>) -> (String, Tone) {
+    match result {
+        // The end is missing, so nobody can promise that a player opens it.
+        Ok(artifact) => (
+            format!(
+                "Wiederhergestellt: {}\nPrüfe, ob sich die Datei abspielen lässt; ihr Ende fehlt.",
+                artifact.location()
+            ),
+            Tone::Success,
+        ),
+        Err(error) => (
+            format!("Nicht wiederhergestellt: {}", recovery_error_text(error)),
+            Tone::Error,
+        ),
+    }
+}
+
+/// Result of deleting an interrupted recording.
+pub fn discarded_message(result: &Result<(), RecoveryError>) -> (String, Tone) {
+    match result {
+        Ok(()) => ("Unterbrochene Aufnahme gelöscht.".to_owned(), Tone::Neutral),
+        Err(error) => (
+            format!("Nicht gelöscht: {}", recovery_error_text(error)),
+            Tone::Error,
+        ),
+    }
+}
+
+fn recovery_error_text(error: &RecoveryError) -> String {
+    match error {
+        RecoveryError::NothingRecorded => "Die Datei ist leer.".to_owned(),
+        RecoveryError::UnknownFormat => {
+            "Die Datei ist beschädigt oder enthält noch keine abspielbaren Daten.".to_owned()
+        }
+        RecoveryError::InUse => "Ein anderes Programm verwendet die Datei noch.".to_owned(),
+        RecoveryError::Storage(error) => port_error_message(error),
+    }
 }
 
 impl From<Option<&RecoveryScan>> for RecoveryView {
@@ -90,40 +171,45 @@ impl From<Option<&RecoveryScan>> for RecoveryView {
     fn from(scan: Option<&RecoveryScan>) -> Self {
         match scan {
             Some(scan) => {
-                let (message, status) = recovery_messages(scan);
+                let (message, tone) = recovery_message(scan);
+                let found = scan.as_deref().unwrap_or_default();
                 Self {
                     enabled: true,
                     message,
-                    status,
+                    tone,
+                    entries: found.iter().map(RecoveryEntry::from).collect(),
                 }
             }
             None => Self {
                 enabled: false,
-                message: "Speicherort nicht verfügbar".to_owned(),
-                status: "Temporäre Dateien können ohne Speicherort nicht geprüft werden."
-                    .to_owned(),
+                message: "Ohne Speicherort kann nicht geprüft werden.".to_owned(),
+                tone: Tone::Neutral,
+                entries: Vec::new(),
             },
         }
     }
 }
 
-/// Short result and status line for a finished recovery scan.
-pub fn recovery_messages(scan: &RecoveryScan) -> (String, String) {
+/// Result of a finished recovery scan.
+pub fn recovery_message(scan: &RecoveryScan) -> (String, Tone) {
     match scan {
-        Ok(files) => (
-            format!("{} temporäre Datei(en) gefunden", files.len()),
-            if files.is_empty() {
-                "Keine verwaisten temporären Dateien gefunden.".to_owned()
-            } else {
-                "Dateien bleiben unverändert; keine automatische Löschung.".to_owned()
-            },
-        ),
-        Err(error) => (
-            "Prüfung fehlgeschlagen".to_owned(),
-            format!(
-                "Recovery-Prüfung fehlgeschlagen: {}",
-                port_error_message(error)
+        Ok(found) => match found.len() {
+            0 => (
+                "Keine unterbrochenen Aufnahmen gefunden.".to_owned(),
+                Tone::Neutral,
             ),
+            1 => (
+                "Eine Aufnahme wurde nicht richtig beendet.".to_owned(),
+                Tone::Warning,
+            ),
+            count => (
+                format!("{count} Aufnahmen wurden nicht richtig beendet."),
+                Tone::Warning,
+            ),
+        },
+        Err(error) => (
+            format!("Prüfung fehlgeschlagen: {}", port_error_message(error)),
+            Tone::Error,
         ),
     }
 }
@@ -345,10 +431,8 @@ mod tests {
     #[test]
     fn unavailable_location_disables_recovery_and_explains_why() {
         let view = StartupView::from(&report(OutputLocation::Unavailable, None, None));
-        assert!(!view.recovery_enabled);
         assert_eq!(view.output_directory, "");
         assert!(view.output_origin.contains("Kein Speicherort"));
-        assert!(view.status_message.contains("ohne Speicherort"));
     }
 
     #[test]
@@ -365,7 +449,6 @@ mod tests {
             Some(Ok(Vec::new())),
         ));
         assert_eq!(view.settings_message, "");
-        assert!(view.recovery_enabled);
         assert_eq!(view.output_directory, default.as_str());
     }
 
@@ -373,7 +456,7 @@ mod tests {
     fn recovery_without_location_is_reported_and_stays_disabled() {
         let view = RecoveryView::from(None);
         assert!(!view.enabled);
-        assert_eq!(view.message, "Speicherort nicht verfügbar");
+        assert!(view.message.contains("Ohne Speicherort"));
     }
 
     #[test]
@@ -392,7 +475,7 @@ mod tests {
         ];
         let statuses: HashSet<String> = errors
             .iter()
-            .map(|error| recovery_messages(&Err(error.clone())).1)
+            .map(|error| recovery_message(&Err(error.clone())).0)
             .collect();
         assert_eq!(statuses.len(), errors.len());
         for status in statuses {
@@ -416,8 +499,55 @@ mod tests {
 
     #[test]
     fn recovery_failure_is_shown() {
-        let (recovery, status) = recovery_messages(&Err(PortError::PermissionDenied));
-        assert_eq!(recovery, "Prüfung fehlgeschlagen");
-        assert!(status.contains("Zugriff verweigert"), "{status}");
+        let (message, tone) = recovery_message(&Err(PortError::PermissionDenied));
+        assert!(message.starts_with("Prüfung fehlgeschlagen"));
+        assert!(message.contains("Zugriff verweigert"), "{message}");
+        assert_eq!(tone, Tone::Error);
+    }
+
+    #[test]
+    fn interrupted_recordings_are_described() {
+        let recording = |bytes, seconds| InterruptedRecording {
+            file_name: "left.part".into(),
+            bytes,
+            age: Some(Duration::from_secs(seconds)),
+        };
+        let view = RecoveryView::from(Some(&Ok(vec![
+            recording(14_200_000, 7300),
+            recording(0, 5),
+        ])));
+        assert_eq!(view.tone, Tone::Warning);
+        assert!(view.message.starts_with("2 Aufnahmen"));
+        assert_eq!(view.entries[0].label, "left.part");
+        assert_eq!(
+            view.entries[0].detail,
+            "Zuletzt geschrieben vor 2 Stunden, 14 MB"
+        );
+        assert!(view.entries[0].restorable);
+        assert_eq!(
+            view.entries[1].detail,
+            "Zuletzt geschrieben gerade eben, leer"
+        );
+        assert!(!view.entries[1].restorable);
+    }
+
+    #[test]
+    fn every_recovery_error_has_its_own_text() {
+        let errors = [
+            RecoveryError::NothingRecorded,
+            RecoveryError::UnknownFormat,
+            RecoveryError::InUse,
+            RecoveryError::Storage(PortError::PermissionDenied),
+        ];
+        let texts: HashSet<String> = errors
+            .iter()
+            .flat_map(|error| {
+                [
+                    restored_message(&Err(error.clone())).0,
+                    discarded_message(&Err(error.clone())).0,
+                ]
+            })
+            .collect();
+        assert_eq!(texts.len(), 8);
     }
 }

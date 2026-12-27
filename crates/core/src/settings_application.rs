@@ -176,6 +176,7 @@ mod tests {
             output_directory: Some(directory(STORED)),
             microphone_enabled_by_default: true,
             countdown_enabled: false,
+            ..RecordingSettings::default()
         };
         fake.save(&stored).unwrap();
         let snapshot = application.load(Some(directory(DEFAULT)));
@@ -219,6 +220,7 @@ mod tests {
             output_directory: Some(directory(STORED)),
             microphone_enabled_by_default: true,
             countdown_enabled: true,
+            ..RecordingSettings::default()
         })
         .unwrap();
         let snapshot = application
@@ -230,6 +232,7 @@ mod tests {
                 output_directory: Some(directory(STORED)),
                 microphone_enabled_by_default: true,
                 countdown_enabled: false,
+                ..RecordingSettings::default()
             }
         );
         assert_eq!(application.load(None), snapshot);

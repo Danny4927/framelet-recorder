@@ -220,7 +220,8 @@ impl From<DomainError> for ApplicationError {
 
 /// Inbound port implemented by the recording application service.
 pub trait RecordingUseCases: Send {
-    /// Validates sources, reserves storage, and prepares the media pipeline.
+    /// Validates sources, lets the user pick a screen where the system asks,
+    /// reserves storage, and prepares the media pipeline.
     fn prepare(&mut self, request: PrepareRecording) -> Result<RecordingState, ApplicationError>;
     /// Starts the media pipeline and every selected capture source.
     fn start(&mut self, recording_id: RecordingId) -> Result<RecordingState, ApplicationError>;
@@ -617,7 +618,7 @@ impl RecordingUseCases for RecordingApplication {
         let PrepareRecording {
             recording_id,
             configuration,
-            sources,
+            mut sources,
         } = request;
         if self.index_of(recording_id).is_ok() {
             return Err(ApplicationError::RecordingAlreadyExists(recording_id));
@@ -630,6 +631,17 @@ impl RecordingUseCases for RecordingApplication {
             return Err(ApplicationError::CapabilityUnavailable(
                 RecordingCapability::for_source(kind),
             ));
+        }
+
+        // Before anything exists: a dismissed question leaves no trace.
+        if let (Some(screen), Some(port)) = (&mut sources.screen, &mut self.ports.screen) {
+            *screen = port.select(screen).map_err(|error| {
+                let capability = RecordingCapability::ScreenCapture;
+                ApplicationError::capability_failed(
+                    CapabilityFailure { capability, error },
+                    Vec::new(),
+                )
+            })?;
         }
 
         let mut session = RecordingSession::new(recording_id, configuration);

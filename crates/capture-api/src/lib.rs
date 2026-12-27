@@ -60,7 +60,9 @@ pub enum PixelFormat {
 }
 
 impl PixelFormat {
-    const fn bytes_per_pixel(self) -> u32 {
+    /// Bytes one pixel occupies.
+    #[must_use]
+    pub const fn bytes_per_pixel(self) -> u32 {
         match self {
             Self::Bgra8 | Self::Rgba8 => 4,
         }

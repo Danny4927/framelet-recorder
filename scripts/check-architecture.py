@@ -19,15 +19,22 @@ FORBIDDEN_CORE_REFERENCES = (
 # Serialization dependencies are confined to the settings adapter (ADR-0023).
 SERIALIZATION_DEPENDENCIES = frozenset({"serde", "serde_core", "serde_derive", "toml"})
 SERIALIZATION_ADAPTER = ROOT / "crates/settings/Cargo.toml"
-# The media backend is confined to one adapter crate (ADR-0018, ADR-0031). The
-# isolated evaluation is outside the production workspace. The list names known
+# The media backend is confined to two adapter crates: one encodes, the other
+# reads screens and cameras (ADR-0018, ADR-0031, ADR-0037). The isolated evaluation is outside the production workspace. The list names known
 # packages: extend it when a new codec, muxer, or backend crate appears.
 MEDIA_BACKEND_DEPENDENCY = re.compile(
     r"^(gstreamer|gst-plugin|glib|gobject-sys|gio|ffmpeg|rsmpeg|rusty_ffmpeg|libav"
     r"|x264|openh264|fdk-aac|vpx|libvpx|opus|audiopus|rav1e|svt-av1|webm|mp4)([-_].+)?$"
 )
-MEDIA_BACKEND_ADAPTER = "crates/media-gstreamer/Cargo.toml"
+MEDIA_BACKEND_ADAPTERS = (
+    "crates/capture-gstreamer/Cargo.toml",
+    "crates/media-gstreamer/Cargo.toml",
+)
 MEDIA_BACKEND_EVALUATION = "poc/media-gstreamer/Cargo.toml"
+# Windows and portal calls for screen selection stay in the capture adapter, so
+# no other crate asks the system for pictures (ADR-0037).
+SCREEN_SELECTION_DEPENDENCIES = frozenset({"ashpd", "winsafe"})
+SCREEN_SELECTION_ADAPTER = "crates/capture-gstreamer/Cargo.toml"
 
 
 def fail(message: str) -> None:
@@ -184,6 +191,7 @@ DESKTOP_SOURCES = ROOT / "apps/desktop/src"
 DESKTOP_COMPOSITION_ROOT = DESKTOP_SOURCES / "main.rs"
 CONCRETE_ADAPTER_REFERENCES = (
     "framelet_capture_audio",
+    "framelet_capture_gstreamer",
     "framelet_folder_dialog",
     "framelet_media_gstreamer",
     "framelet_media_wav",
@@ -207,7 +215,7 @@ def package_names(manifest: dict, workspace: dict) -> set[str]:
 
 
 def media_backend_violations(root: Path) -> list[str]:
-    """First-party crates other than the media adapter that name the backend."""
+    """First-party crates other than its adapters that name the backend."""
     workspace_manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
     workspace = workspace_manifest.get("workspace", {}).get("dependencies", {})
     violations = []
@@ -215,7 +223,7 @@ def media_backend_violations(root: Path) -> list[str]:
         for manifest_path in sorted((root / folder.name).rglob("Cargo.toml")):
             relative = manifest_path.relative_to(root)
             if "target" in relative.parts or relative.as_posix() in (
-                MEDIA_BACKEND_ADAPTER,
+                *MEDIA_BACKEND_ADAPTERS,
                 MEDIA_BACKEND_EVALUATION,
             ):
                 continue
@@ -228,14 +236,38 @@ def media_backend_violations(root: Path) -> list[str]:
     return violations
 
 
+def screen_selection_violations(root: Path) -> list[str]:
+    """First-party crates other than the capture adapter that select screens."""
+    workspace_manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    workspace = workspace_manifest.get("workspace", {}).get("dependencies", {})
+    violations = []
+    for folder in FIRST_PARTY_CRATES:
+        for manifest_path in sorted((root / folder.name).rglob("Cargo.toml")):
+            relative = manifest_path.relative_to(root)
+            if "target" in relative.parts or relative.as_posix() == SCREEN_SELECTION_ADAPTER:
+                continue
+            manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            found = sorted(package_names(manifest, workspace) & SCREEN_SELECTION_DEPENDENCIES)
+            if found:
+                violations.append(f"{relative.as_posix()} depends on {found}")
+    return violations
+
+
+def check_screen_selection_confined() -> None:
+    violations = screen_selection_violations(ROOT)
+    if violations:
+        fail("; ".join(violations) + f"; it belongs to {SCREEN_SELECTION_ADAPTER} (ADR-0037)")
+    print("Screen selection dependencies are confined to the capture adapter.")
+
+
 def check_media_backend_confined() -> None:
     violations = media_backend_violations(ROOT)
     if violations:
         fail(
             "; ".join(violations)
-            + f"; the media backend belongs to {MEDIA_BACKEND_ADAPTER} (ADR-0031)"
+            + f"; the media backend belongs to {' and '.join(MEDIA_BACKEND_ADAPTERS)} (ADR-0031, ADR-0037)"
         )
-    print("Media backend dependencies are confined to the media adapter.")
+    print("Media backend dependencies are confined to the media and capture adapters.")
 
 
 def check_desktop_modules() -> None:
@@ -265,4 +297,5 @@ if __name__ == "__main__":
     check_contract_tests_feature()
     check_serialization_confined()
     check_media_backend_confined()
+    check_screen_selection_confined()
     check_desktop_modules()

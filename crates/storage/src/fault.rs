@@ -149,6 +149,18 @@ impl FileOperations for FaultyFileOperations {
         self.inner.file_size(path)
     }
 
+    fn claim(&self, path: &Path) -> io::Result<FileHandle> {
+        self.inner.claim(path)
+    }
+
+    fn hold(&self, path: &Path) -> Option<FileHandle> {
+        self.inner.hold(path)
+    }
+
+    fn read_head(&self, handle: &mut FileHandle, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read_head(handle, limit)
+    }
+
     fn flush(&self, handle: &mut FileHandle) -> io::Result<()> {
         self.control.record(Operation::Flush)?;
         self.inner.flush(handle)

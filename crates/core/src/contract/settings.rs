@@ -4,6 +4,7 @@
 //! nothing stored, and panics with a descriptive message when the adapter
 //! breaks the contract documented on the port.
 
+use crate::composition::{BubbleCorner, BubbleSize, CameraBubble, VideoQuality};
 use crate::ports::{
     LoadedSettings, RecordingSettings, RecordingSettingsPort, SettingsError, SettingsOrigin,
 };
@@ -36,6 +37,12 @@ pub fn example_settings() -> RecordingSettings {
             output_directory: Some(directory),
             microphone_enabled_by_default: true,
             countdown_enabled: false,
+            video_quality: VideoQuality::High,
+            camera_bubble: CameraBubble {
+                corner: BubbleCorner::TopLeft,
+                size: BubbleSize::Large,
+            },
+            mirror_camera_preview: false,
         },
         Err(violation) => panic!("example directory rejected: {violation}"),
     }

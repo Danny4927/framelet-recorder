@@ -10,6 +10,8 @@ use std::fmt;
 use std::num::NonZeroUsize;
 use std::path::{Component, Path};
 
+use crate::composition::{CameraBubble, VideoQuality};
+
 /// Longest accepted output directory, in UTF-8 bytes.
 ///
 /// Matches Linux `PATH_MAX` and is far above the classic Windows `MAX_PATH`;
@@ -103,7 +105,8 @@ impl OutputDirectory {
 /// [`Default`] is the safe default used when nothing is stored or the stored
 /// settings are unusable: no explicit output directory (the platform default
 /// Videos/Framelet directory applies, REQ-STOR-06), the optional microphone
-/// off (privacy by default, Spec §1.3), and the countdown on (Spec §4.5).
+/// off (privacy by default, Spec §1.3), the countdown on, Full HD video, and
+/// the camera at the lower right (Spec §4.5).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecordingSettings {
     /// Explicitly chosen output directory; `None` means the platform default.
@@ -113,6 +116,13 @@ pub struct RecordingSettings {
     pub microphone_enabled_by_default: bool,
     /// Whether the three-second countdown runs before capture (REQ-UX-06).
     pub countdown_enabled: bool,
+    /// Quality of recorded video.
+    pub video_quality: VideoQuality,
+    /// Place and size of the camera in screen + webcam recordings.
+    pub camera_bubble: CameraBubble,
+    /// Whether the camera preview is shown as in a mirror. Never affects the
+    /// recording (REQ-PIP-06).
+    pub mirror_camera_preview: bool,
 }
 
 impl Default for RecordingSettings {
@@ -121,6 +131,9 @@ impl Default for RecordingSettings {
             output_directory: None,
             microphone_enabled_by_default: false,
             countdown_enabled: true,
+            video_quality: VideoQuality::default(),
+            camera_bubble: CameraBubble::default(),
+            mirror_camera_preview: true,
         }
     }
 }

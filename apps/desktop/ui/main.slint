@@ -1,31 +1,77 @@
 import { Button, CheckBox, ComboBox, Palette, ScrollView } from "std-widgets.slint";
 
+// An interrupted recording the user can restore or delete.
+export struct InterruptedEntry {
+    label: string,
+    detail: string,
+    restorable: bool,
+}
+
+component Icon inherits Image {
+    in property <length> size: 18px;
+    width: root.size;
+    height: root.size;
+    colorize: #8fc0ff;
+    image-fit: contain;
+    accessible-role: none;
+}
+
+component Note inherits Text {
+    in property <string> tone: "neutral";
+    color: root.tone == "error" ? #ff8a8a : root.tone == "warning" ? #f2b96b : root.tone == "success" ? #7fd6a0 : #9aa8bb;
+    font-size: 11px;
+    wrap: word-wrap;
+}
+
 component ModeCard inherits Rectangle {
-    in property <string> badge;
+    in property <image> icon;
     in property <string> label;
     in property <string> note;
-    in property <bool> available;
-    height: 64px;
+    in property <bool> selected;
+    in property <bool> enabled;
+    callback clicked();
+
+    height: 92px;
     min-width: 0px;
-    preferred-width: 351px;
+    preferred-width: 0px;
     horizontal-stretch: 1;
-    background: root.available ? #263b58 : #161c27;
-    border-width: root.available ? 2px : 1px;
-    border-color: root.available ? #6aa8ff : #2b3545;
+    background: root.selected ? #263b58 : touch.has-hover && root.enabled ? #212c3e : #1a2230;
+    border-width: root.selected || focus.has-focus ? 2px : 1px;
+    border-color: focus.has-focus ? #d5e6ff : root.selected ? #6aa8ff : #2b3545;
     border-radius: 12px;
-    accessible-role: text;
+    opacity: root.enabled || root.selected ? 100% : 55%;
+    accessible-role: button;
     accessible-label: root.label + ". " + root.note;
-    HorizontalLayout {
-        padding: 12px;
-        spacing: 12px;
-        Text { text: root.badge; width: 48px; color: root.available ? #8fc0ff : #5d6b80; font-size: 20px; vertical-alignment: center; }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Text { text: root.label; color: root.available ? #f5f7fb : #8491a5; font-size: 14px; font-weight: 600; }
-            Text { text: root.note; color: root.available ? #b9c6d8 : #8491a5; font-size: 11px; }
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
         }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Icon { source: root.icon; size: 28px; colorize: root.selected ? #8fc0ff : #9aa8bb; }
+        }
+        Text { text: root.label; horizontal-alignment: center; color: #f5f7fb; font-size: 13px; font-weight: 600; overflow: elide; }
+        Text { text: root.note; horizontal-alignment: center; color: #9aa8bb; font-size: 11px; overflow: elide; }
     }
 }
 
@@ -36,15 +82,122 @@ component Panel inherits Rectangle {
     VerticalLayout {
         padding: 12px;
         spacing: 8px;
+        alignment: start;
         Text { text: root.heading; color: #8491a5; font-size: 10px; font-weight: 700; }
         @children
     }
 }
 
+// Icon and name of a setting, followed by its control.
+component SettingRow inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> label;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        Icon { source: root.icon; }
+    }
+    Text { width: 82px; text: root.label; color: #e1e7f0; vertical-alignment: center; overflow: elide; }
+    @children
+}
+
+component SourceRow inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <[string]> names;
+    in-out property <int> index;
+    in property <string> message;
+    in property <bool> busy;
+    in property <bool> enabled;
+    callback selected(int);
+    callback refresh();
+    spacing: 4px;
+    SettingRow {
+        icon: root.icon;
+        label: root.label;
+        ComboBox {
+            horizontal-stretch: 1;
+            min-width: 60px;
+            accessible-label: root.label;
+            model: root.names;
+            current-index <=> root.index;
+            enabled: root.enabled && !root.busy && root.names.length > 0;
+            selected => { root.selected(self.current-index); }
+        }
+        Button {
+            icon: @image-url("icons/refresh.svg");
+            colorize-icon: true;
+            accessible-label: root.label + ": Liste aktualisieren";
+            enabled: root.enabled && !root.busy;
+            clicked => { root.refresh(); }
+        }
+    }
+    if root.message != "": Note { text: root.message; tone: "warning"; }
+}
+
+// Interrupted recordings and what can be done with them.
+component RecoveryPanel inherits Panel {
+    in property <string> message;
+    in property <string> tone;
+    in property <[InterruptedEntry]> entries;
+    in property <bool> enabled;
+    in-out property <int> confirm-delete;
+    callback scan();
+    callback restore(int);
+    callback delete(int);
+    heading: "UNTERBROCHENE AUFNAHMEN";
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/recovery.svg"); }
+        }
+        Note { horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; text: root.message; tone: root.tone; }
+        Button {
+            text: "Prüfen";
+            accessible-label: "Speicherort nach unterbrochenen Aufnahmen prüfen";
+            enabled: root.enabled;
+            clicked => { root.scan(); }
+        }
+    }
+    for entry[index] in root.entries: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text { min-width: 0px; text: entry.label; color: #e1e7f0; overflow: elide; }
+            Note { text: root.confirm-delete == index ? "Endgültig löschen? Das lässt sich nicht rückgängig machen." : entry.detail; tone: root.confirm-delete == index ? "warning" : "neutral"; }
+        }
+        if root.confirm-delete != index && entry.restorable: Button {
+            text: "Wiederherstellen";
+            enabled: root.enabled;
+            clicked => { root.restore(index); }
+        }
+        if root.confirm-delete != index: Button {
+            text: "Löschen …";
+            enabled: root.enabled;
+            clicked => { root.confirm-delete = index; }
+        }
+        if root.confirm-delete == index: Button {
+            text: "Endgültig löschen";
+            enabled: root.enabled;
+            clicked => { root.confirm-delete = -1; root.delete(index); }
+        }
+        if root.confirm-delete == index: Button {
+            text: "Behalten";
+            primary: true;
+            clicked => { root.confirm-delete = -1; }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Framelet";
-    width: 760px;
-    height: 680px;
+    icon: @image-url("../assets/framelet.png");
+    preferred-width: 880px;
+    preferred-height: 660px;
+    min-width: 720px;
+    min-height: 480px;
     background: #10141c;
 
     // Settings and recovery.
@@ -53,31 +206,72 @@ export component MainWindow inherits Window {
     in-out property <string> output-origin: "";
     in-out property <string> settings-message: "";
     in-out property <string> recovery-message: "Wird nach dem Laden der Einstellungen geprüft";
+    in-out property <string> recovery-tone: "neutral";
     in-out property <bool> recovery-enabled: false;
+    in-out property <[InterruptedEntry]> interrupted: [];
     // True while settings are loaded or saved or the folder dialog is open.
     in-out property <bool> settings-busy: true;
     in-out property <bool> countdown-enabled: true;
+    in-out property <bool> microphone-enabled: false;
+    in-out property <bool> mirror-preview: true;
+    // Positions in the lists of `VideoQuality`, `BubbleCorner`, `BubbleSize`.
+    in-out property <int> quality-index: 1;
+    in-out property <int> corner-index: 3;
+    in-out property <int> size-index: 1;
+
+    // 0 screen, 1 microphone, 2 webcam, 3 screen and webcam.
+    in-out property <int> mode: 0;
 
     // Recorder: "idle", "busy", "countdown", "recording", or "paused".
     in-out property <string> phase: "idle";
     in-out property <string> headline: "Bereit";
     in-out property <string> result-message: "";
     in-out property <string> result-tone: "neutral";
+
+    in-out property <[string]> screens: [];
+    in-out property <int> screen-index: -1;
+    in-out property <string> screen-message: "";
+    in-out property <bool> screens-busy: true;
+    in-out property <[string]> cameras: [];
+    in-out property <int> camera-index: -1;
+    in-out property <string> camera-message: "";
+    in-out property <bool> cameras-busy: true;
     in-out property <[string]> microphones: [];
     in-out property <int> microphone-index: -1;
-    in-out property <string> microphone-message: "Mikrofone werden gesucht …";
+    in-out property <string> microphone-message: "";
     in-out property <bool> microphones-busy: true;
-    // Format of the recordings; nothing can be recorded until it is known.
+
+    // Camera preview: the picture is only shown while it is current.
+    in-out property <image> preview;
+    in-out property <bool> preview-visible: false;
+    in-out property <string> preview-message: "";
+    // Place of the camera in the recorded picture, as fractions of it.
+    in-out property <float> bubble-left: 0.78;
+    in-out property <float> bubble-top: 0.764;
+    in-out property <float> bubble-width: 0.2;
+    in-out property <float> bubble-height: 0.2;
+
+    // Whether the selected mode can be recorded, and in which format.
     in-out property <bool> media-ready: false;
     in-out property <string> format-message: "Aufnahmeformat wird ermittelt …";
     in-out property <string> format-tone: "neutral";
     in-out property <bool> confirm-discard: false;
     in-out property <bool> closing: false;
+    // Position of the interrupted recording to delete, once confirmed.
+    in-out property <int> confirm-delete: -1;
 
+    callback mode-selected(int);
+    callback preferences-changed();
+    callback mirror-changed();
     callback scan-recovery();
+    callback restore-interrupted(int);
+    callback delete-interrupted(int);
     callback choose-directory();
-    callback countdown-toggled(bool);
+    callback refresh-screens();
+    callback refresh-cameras();
     callback refresh-microphones();
+    callback screen-selected(int);
+    callback camera-selected(int);
     callback microphone-selected(int);
     callback start-recording();
     callback pause-recording();
@@ -90,73 +284,248 @@ export component MainWindow inherits Window {
 
     property <bool> idle: root.phase == "idle" && !root.closing;
     property <bool> capturing: root.phase == "recording" || root.phase == "paused";
+    property <bool> editable: root.idle && !root.settings-busy;
+    property <bool> uses-screen: root.mode == 0 || root.mode == 3;
+    property <bool> uses-camera: root.mode == 2 || root.mode == 3;
+    property <bool> uses-microphone: root.mode == 1 || root.microphone-enabled;
+    property <bool> sources-ready: (!root.uses-screen || (root.screen-index >= 0 && !root.screens-busy))
+        && (!root.uses-camera || (root.camera-index >= 0 && !root.cameras-busy))
+        && (!root.uses-microphone || (root.microphone-index >= 0 && !root.microphones-busy));
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 14px;
+        padding: 20px;
+        spacing: 12px;
         HorizontalLayout {
             alignment: start;
             spacing: 10px;
-            Text { text: "framelet"; color: #f5f7fb; font-size: 27px; font-weight: 700; }
-            Text { text: "CAPTURE. SAVE. DONE."; color: #8491a5; font-size: 10px; vertical-alignment: center; }
+            Image { source: @image-url("../assets/framelet.svg"); width: 32px; height: 32px; accessible-role: none; }
+            Text { text: "framelet"; color: #f5f7fb; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "Bildschirm, Webcam und Mikrofon lokal aufnehmen"; color: #8491a5; font-size: 12px; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            ModeCard {
+                icon: @image-url("icons/screen.svg");
+                label: "Bildschirm";
+                note: "Bildschirm oder Fenster";
+                selected: root.mode == 0;
+                enabled: root.idle;
+                clicked => { root.mode = 0; root.mode-selected(0); }
+            }
+            ModeCard {
+                icon: @image-url("icons/microphone.svg");
+                label: "Mikrofon";
+                note: "Nur Ton";
+                selected: root.mode == 1;
+                enabled: root.idle;
+                clicked => { root.mode = 1; root.mode-selected(1); }
+            }
+            ModeCard {
+                icon: @image-url("icons/camera.svg");
+                label: "Webcam";
+                note: "Nur die Kamera";
+                selected: root.mode == 2;
+                enabled: root.idle;
+                clicked => { root.mode = 2; root.mode-selected(2); }
+            }
+            ModeCard {
+                icon: @image-url("icons/screen-camera.svg");
+                label: "Bildschirm + Webcam";
+                note: "Kamera als Bild im Bild";
+                selected: root.mode == 3;
+                enabled: root.idle;
+                clicked => { root.mode = 3; root.mode-selected(3); }
+            }
         }
         // Long messages scroll here; the recording controls below stay visible.
         ScrollView {
             vertical-stretch: 1;
             min-height: 0px;
             VerticalLayout {
-                padding: 0px;
-                spacing: 14px;
+                padding-right: 12px;
+                spacing: 12px;
                 alignment: start;
-                Text { text: "Was möchtest du aufnehmen?"; color: #f5f7fb; font-size: 20px; font-weight: 600; }
-                GridLayout {
-                    spacing: 10px;
-                    Row {
-                        ModeCard { badge: "MIC"; label: "Mikrofon"; note: "Ausgewählt"; available: true; }
-                        ModeCard { badge: "SCR"; label: "Bildschirm"; note: "Noch nicht verfügbar"; available: false; }
-                    }
-                    Row {
-                        ModeCard { badge: "CAM"; label: "Webcam"; note: "Noch nicht verfügbar"; available: false; }
-                        ModeCard { badge: "SC+"; label: "Bildschirm + Webcam"; note: "Noch nicht verfügbar"; available: false; }
-                    }
+                // What needs a decision comes first.
+                if root.interrupted.length > 0: RecoveryPanel {
+                    message: root.recovery-message;
+                    tone: root.recovery-tone;
+                    entries: root.interrupted;
+                    enabled: root.idle && root.recovery-enabled;
+                    confirm-delete <=> root.confirm-delete;
+                    scan => { root.scan-recovery(); }
+                    restore(index) => { root.restore-interrupted(index); }
+                    delete(index) => { root.delete-interrupted(index); }
                 }
-                Panel {
-                    heading: "MIKROFON";
-                    HorizontalLayout {
-                        spacing: 8px;
-                        ComboBox {
-                            horizontal-stretch: 1;
-                            accessible-label: "Mikrofon";
-                            model: root.microphones;
-                            current-index <=> root.microphone-index;
-                            enabled: root.idle && !root.microphones-busy && root.microphones.length > 0;
-                            selected => { root.microphone-selected(self.current-index); }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 12px;
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        Panel {
+                            heading: "QUELLEN";
+                            if root.uses-screen: SourceRow {
+                                icon: @image-url("icons/source.svg");
+                                label: "Bildschirm";
+                                names: root.screens;
+                                index <=> root.screen-index;
+                                message: root.screen-message;
+                                busy: root.screens-busy;
+                                enabled: root.idle;
+                                selected(index) => { root.screen-selected(index); }
+                                refresh => { root.refresh-screens(); }
+                            }
+                            if root.uses-camera: SourceRow {
+                                icon: @image-url("icons/camera.svg");
+                                label: "Kamera";
+                                names: root.cameras;
+                                index <=> root.camera-index;
+                                message: root.camera-message;
+                                busy: root.cameras-busy;
+                                enabled: root.idle;
+                                selected(index) => { root.camera-selected(index); }
+                                refresh => { root.refresh-cameras(); }
+                            }
+                            if root.mode != 1: CheckBox {
+                                text: "Mikrofon mit aufnehmen";
+                                checked <=> root.microphone-enabled;
+                                enabled: root.editable;
+                                toggled => { root.preferences-changed(); }
+                            }
+                            if root.uses-microphone: SourceRow {
+                                icon: @image-url("icons/microphone.svg");
+                                label: "Mikrofon";
+                                names: root.microphones;
+                                index <=> root.microphone-index;
+                                message: root.microphone-message;
+                                busy: root.microphones-busy;
+                                enabled: root.idle;
+                                selected(index) => { root.microphone-selected(index); }
+                                refresh => { root.refresh-microphones(); }
+                            }
                         }
-                        Button {
-                            text: "Aktualisieren";
-                            enabled: root.idle && !root.microphones-busy;
-                            clicked => { root.refresh-microphones(); }
+                        Panel {
+                            heading: "AUFNAHME";
+                            if root.mode != 1: SettingRow {
+                                icon: @image-url("icons/quality.svg");
+                                label: "Qualität";
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    accessible-label: "Qualität";
+                                    model: ["Kompakt (720p, kleine Dateien)", "Standard (1080p)", "Hoch (1080p, große Dateien)"];
+                                    current-index <=> root.quality-index;
+                                    enabled: root.editable;
+                                    selected => { root.preferences-changed(); }
+                                }
+                            }
+                            if root.mode == 3: SettingRow {
+                                icon: @image-url("icons/position.svg");
+                                label: "Kameraecke";
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    accessible-label: "Kameraecke";
+                                    model: ["Oben links", "Oben rechts", "Unten links", "Unten rechts"];
+                                    current-index <=> root.corner-index;
+                                    enabled: root.editable;
+                                    selected => { root.preferences-changed(); }
+                                }
+                            }
+                            if root.mode == 3: SettingRow {
+                                icon: @image-url("icons/size.svg");
+                                label: "Kameragröße";
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    accessible-label: "Kameragröße";
+                                    model: ["Klein", "Mittel", "Groß"];
+                                    current-index <=> root.size-index;
+                                    enabled: root.editable;
+                                    selected => { root.preferences-changed(); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon { source: @image-url("icons/countdown.svg"); }
+                                }
+                                CheckBox {
+                                    text: "Countdown von 3 Sekunden vor der Aufnahme";
+                                    checked <=> root.countdown-enabled;
+                                    enabled: root.editable;
+                                    toggled => { root.preferences-changed(); }
+                                }
+                            }
                         }
                     }
-                    if root.microphone-message != "": Text {
-                        text: root.microphone-message;
-                        color: #f2b96b;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    CheckBox {
-                        text: "Countdown von 3 Sekunden vor der Aufnahme";
-                        checked <=> root.countdown-enabled;
-                        enabled: root.idle && !root.settings-busy;
-                        toggled => { root.countdown-toggled(self.checked); }
+                    if root.uses-camera: VerticalLayout {
+                        width: 312px;
+                        alignment: start;
+                        Panel {
+                            heading: root.mode == 3 ? "VORSCHAU: KAMERA IM BILD" : "VORSCHAU";
+                            Rectangle {
+                                height: 162px;
+                                background: #0a0d13;
+                                border-radius: 6px;
+                                clip: true;
+                                accessible-role: image;
+                                accessible-label: root.preview-visible ? "Kameravorschau" : "Keine Kameravorschau";
+                                if root.mode == 3: Icon {
+                                    source: @image-url("icons/screen.svg");
+                                    size: 48px;
+                                    colorize: #2b3545;
+                                }
+                                if root.mode == 3: Rectangle {
+                                    x: parent.width * root.bubble-left;
+                                    y: parent.height * root.bubble-top;
+                                    width: parent.width * root.bubble-width;
+                                    height: parent.height * root.bubble-height;
+                                    background: #263b58;
+                                    if root.preview-visible: Image {
+                                        width: 100%;
+                                        height: 100%;
+                                        source: root.preview;
+                                        image-fit: fill;
+                                        accessible-role: none;
+                                    }
+                                }
+                                if root.mode == 2 && root.preview-visible: Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: root.preview;
+                                    image-fit: contain;
+                                    accessible-role: none;
+                                }
+                            }
+                            if root.preview-message != "": Note { text: root.preview-message; tone: root.preview-visible ? "neutral" : "warning"; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon { source: @image-url("icons/mirror.svg"); }
+                                }
+                                CheckBox {
+                                    text: "Nur Vorschau spiegeln";
+                                    checked <=> root.mirror-preview;
+                                    enabled: root.editable;
+                                    toggled => { root.preferences-changed(); }
+                                }
+                            }
+                        }
                     }
                 }
                 Panel {
                     heading: "SPEICHERORT";
                     HorizontalLayout {
                         spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon { source: @image-url("icons/folder.svg"); }
+                        }
                         Text {
                             horizontal-stretch: 1;
+                            min-width: 0px;
                             text: root.output-directory == "" ? "Noch nicht ermittelt" : root.output-directory;
                             color: #e1e7f0;
                             vertical-alignment: center;
@@ -164,76 +533,84 @@ export component MainWindow inherits Window {
                         }
                         Button {
                             text: "Ordner wählen …";
-                            enabled: root.idle && !root.settings-busy;
+                            enabled: root.editable;
                             clicked => { root.choose-directory(); }
                         }
                     }
-                    if root.output-origin != "": Text {
-                        text: root.output-origin;
-                        color: #8491a5;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        text: root.format-message;
-                        color: root.format-tone == "error" ? #ff8a8a : root.format-tone == "warning" ? #f2b96b : #8491a5;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    if root.settings-message != "": Text {
-                        text: root.settings-message;
-                        color: #f2b96b;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
+                    if root.output-origin != "": Note { text: root.output-origin; }
                     HorizontalLayout {
                         spacing: 8px;
-                        Button {
-                            text: "Temporäre Dateien prüfen";
-                            enabled: root.idle && root.recovery-enabled;
-                            clicked => { root.scan-recovery(); }
+                        VerticalLayout {
+                            alignment: center;
+                            Icon { source: @image-url("icons/format.svg"); }
                         }
-                        Text { horizontal-stretch: 1; text: root.recovery-message; color: #9aa8bb; vertical-alignment: center; overflow: elide; }
+                        Note { horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; text: root.format-message; tone: root.format-tone; }
                     }
+                    if root.settings-message != "": Note { text: root.settings-message; tone: "warning"; }
+                }
+                if root.interrupted.length == 0: RecoveryPanel {
+                    message: root.recovery-message;
+                    tone: root.recovery-tone;
+                    entries: root.interrupted;
+                    enabled: root.idle && root.recovery-enabled;
+                    confirm-delete <=> root.confirm-delete;
+                    scan => { root.scan-recovery(); }
+                    restore(index) => { root.restore-interrupted(index); }
+                    delete(index) => { root.delete-interrupted(index); }
                 }
             }
         }
         VerticalLayout {
             spacing: 8px;
-            Text {
-                text: root.headline;
-                color: root.phase == "recording" ? #ff8a8a : #f5f7fb;
-                font-size: 20px;
-                font-weight: 600;
-                accessible-role: text;
-                accessible-label: root.headline;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if root.capturing: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: root.phase == "paused" ? @image-url("icons/pause.svg") : @image-url("icons/record.svg");
+                        colorize: root.phase == "paused" ? #f2b96b : #ff6b6b;
+                        size: 20px;
+                    }
+                }
+                Text {
+                    text: root.headline;
+                    color: root.phase == "recording" ? #ff8a8a : #f5f7fb;
+                    font-size: 20px;
+                    font-weight: 600;
+                    accessible-role: text;
+                    accessible-label: root.headline;
+                }
             }
-            if root.result-message != "": Text {
-                text: root.result-message;
-                color: root.result-tone == "success" ? #7fd6a0 : root.result-tone == "warning" ? #f2b96b : root.result-tone == "error" ? #ff8a8a : #b9c6d8;
-                font-size: 12px;
-                wrap: word-wrap;
-            }
+            if root.result-message != "": Note { text: root.result-message; tone: root.result-tone; font-size: 12px; }
             HorizontalLayout {
                 spacing: 8px;
                 if root.phase == "idle" || root.phase == "busy": Button {
                     text: "Aufnahme starten";
+                    icon: @image-url("icons/record.svg");
+                    colorize-icon: true;
                     primary: true;
-                    enabled: root.idle && root.media-ready && !root.settings-busy && !root.microphones-busy && root.microphones.length > 0 && root.microphone-index >= 0 && root.output-directory != "";
+                    enabled: root.editable && root.media-ready && root.sources-ready && root.output-directory != "";
                     clicked => { root.start-recording(); }
                 }
                 if root.phase == "countdown": Button {
                     text: "Abbrechen";
+                    icon: @image-url("icons/stop.svg");
+                    colorize-icon: true;
                     clicked => { root.stop-recording(); }
                 }
                 if root.capturing && !root.confirm-discard: Button {
                     text: "Stoppen und speichern";
+                    icon: @image-url("icons/stop.svg");
+                    colorize-icon: true;
                     primary: true;
                     enabled: !root.closing;
                     clicked => { root.stop-recording(); }
                 }
                 if root.capturing && !root.confirm-discard: Button {
                     text: root.phase == "paused" ? "Fortsetzen" : "Pausieren";
+                    icon: root.phase == "paused" ? @image-url("icons/resume.svg") : @image-url("icons/pause.svg");
+                    colorize-icon: true;
                     enabled: !root.closing;
                     clicked => {
                         if (root.phase == "paused") { root.resume-recording(); } else { root.pause-recording(); }
@@ -241,6 +618,8 @@ export component MainWindow inherits Window {
                 }
                 if root.capturing && !root.confirm-discard: Button {
                     text: "Verwerfen …";
+                    icon: @image-url("icons/discard.svg");
+                    colorize-icon: true;
                     enabled: !root.closing;
                     clicked => { root.confirm-discard = true; }
                 }
@@ -261,7 +640,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle { horizontal-stretch: 1; }
             }
-            Text { text: root.status-message; color: #9aa8bb; font-size: 11px; wrap: word-wrap; }
+            if root.status-message != "": Note { text: root.status-message; }
         }
     }
 }

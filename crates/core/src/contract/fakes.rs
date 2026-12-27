@@ -37,13 +37,15 @@ use crate::data_plane::{
 use crate::domain::{
     RecordingArtifact, RecordingConfiguration, RecordingId, RecordingMode, Recoverability,
 };
-use crate::ports::RecordingSettingsPort;
 use crate::ports::{
     CameraCapturePort, CaptureSessionId, ClosedOutput, MediaPipelinePort, MediaSessionId,
     MicrophoneCapturePort, MonotonicClock, OutputTarget, PortError, PreparedMedia, RecordingEvent,
     RecordingEventPublisher, RecordingStoragePort, ScreenCapturePort, SelectedSource,
     StorageReservation, StorageSessionId,
 };
+use crate::ports::{RecordingRecoveryPort, RecordingSettingsPort};
+use crate::recovery::{InterruptedRecording, RecoveryError};
+use crate::settings::OutputDirectory;
 use crate::settings::{LoadedSettings, RecordingSettings, SettingsError, SettingsIoFailure};
 
 /// Locks a fake's state. A poisoned lock only follows a panicking test;
@@ -753,6 +755,13 @@ impl ScreenCapturePort for FakeCapture<VideoSink> {
     fn list_sources(&mut self) -> Result<Vec<SourceDescriptor>, PortError> {
         self.sources()
     }
+    /// Asks nobody; fails with the fault `screen.select`. Not logged as a call.
+    fn select(&mut self, source: &SelectedSource) -> Result<SelectedSource, PortError> {
+        if self.faults.is_set("screen.select") {
+            return Err(PortError::SelectionCancelled);
+        }
+        Ok(source.clone())
+    }
     fn start(
         &mut self,
         source: &SelectedSource,
@@ -952,6 +961,65 @@ enum FakeStoredSettings {
     Valid(RecordingSettings),
     /// Content the adapter cannot accept, as a hand-edited broken file.
     Unusable,
+}
+
+/// Recovery port with one interrupted recording. `recovery.interrupted` fails
+/// the search, `recovery.restore` and `recovery.discard` find the file in use.
+#[derive(Clone, Debug)]
+pub struct FakeRecovery {
+    log: Log,
+    faults: Faults,
+}
+
+impl FakeRecovery {
+    /// Creates the fake logging into `log` and failing per `faults`.
+    #[must_use]
+    pub const fn new(log: Log, faults: Faults) -> Self {
+        Self { log, faults }
+    }
+
+    fn change(&self, name: &str) -> Result<(), RecoveryError> {
+        self.log.push(name);
+        if self.faults.is_set(name) {
+            return Err(RecoveryError::InUse);
+        }
+        Ok(())
+    }
+}
+
+impl RecordingRecoveryPort for FakeRecovery {
+    fn interrupted(
+        &self,
+        _directory: &OutputDirectory,
+    ) -> Result<Vec<InterruptedRecording>, PortError> {
+        self.log.push("recovery.interrupted");
+        if self.faults.is_set("recovery.interrupted") {
+            return Err(PortError::PermissionDenied);
+        }
+        Ok(vec![InterruptedRecording {
+            file_name: "left.part".into(),
+            bytes: 2_000_000,
+            age: Some(Duration::from_secs(7200)),
+        }])
+    }
+
+    fn restore(
+        &self,
+        directory: &OutputDirectory,
+        _recording: &InterruptedRecording,
+    ) -> Result<RecordingArtifact, RecoveryError> {
+        self.change("recovery.restore")?;
+        RecordingArtifact::new(format!("{}/restored.mp4", directory.as_str()))
+            .map_err(|error| PortError::Failed(error.to_string()).into())
+    }
+
+    fn discard(
+        &self,
+        _directory: &OutputDirectory,
+        _recording: &InterruptedRecording,
+    ) -> Result<(), RecoveryError> {
+        self.change("recovery.discard")
+    }
 }
 
 /// In-memory [`RecordingSettingsPort`] with the TOML adapter's semantics:

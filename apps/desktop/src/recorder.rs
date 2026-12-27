@@ -14,16 +14,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use framelet_capture_api::SourceDescriptor;
+use framelet_capture_api::{SourceDescriptor, SourceKind};
 use framelet_core::countdown::{Countdown, CountdownTick};
-use framelet_core::ports::{
-    MonotonicClock, PortError, RecordingEvent, RecordingEventPublisher, SelectedSource,
-};
+use framelet_core::ports::{MonotonicClock, PortError, RecordingEvent, RecordingEventPublisher};
 use framelet_core::settings::OutputDirectory;
 use framelet_core::{
     ApplicationError, AudioLoss, PrepareRecording, RecordingApplication, RecordingConfiguration,
-    RecordingId, RecordingMode, RecordingPorts, RecordingSources, RecordingState,
-    RecordingUseCases, Recoverability,
+    RecordingId, RecordingPorts, RecordingSources, RecordingState, RecordingUseCases,
+    Recoverability, VideoLoss,
 };
 
 /// Commands that may wait for the worker; the UI disables controls while one
@@ -41,6 +39,15 @@ pub struct RecordingFormat {
     pub is_fallback: bool,
 }
 
+/// What this computer can record.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecordingFormats {
+    /// Format of microphone recordings.
+    pub sound: RecordingFormat,
+    /// Format of recordings with a picture; `None` without a video encoder.
+    pub video: Option<RecordingFormat>,
+}
+
 /// Why nothing can be encoded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MediaProblem {
@@ -54,12 +61,13 @@ pub enum MediaProblem {
 pub trait RecordingBackend: Send {
     /// Starts the encoders, once and before the first recording; may take
     /// seconds.
-    fn prepare_media(&mut self) -> Result<RecordingFormat, MediaProblem>;
-    /// Lists the microphones of this computer.
-    fn microphones(&mut self) -> Result<Vec<SourceDescriptor>, PortError>;
+    fn prepare_media(&mut self) -> Result<RecordingFormats, MediaProblem>;
+    /// Lists the sources of a kind on this computer.
+    fn sources(&mut self, kind: SourceKind) -> Result<Vec<SourceDescriptor>, PortError>;
     /// Builds the outbound ports for a recording into `directory`.
     fn ports(
         &mut self,
+        configuration: &RecordingConfiguration,
         directory: &OutputDirectory,
         events: Box<dyn RecordingEventPublisher>,
     ) -> Result<RecordingPorts, PortError>;
@@ -70,11 +78,12 @@ pub trait RecordingBackend: Send {
 /// User intents.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecorderCommand {
-    /// Enumerate microphones again.
-    RefreshMicrophones,
-    /// Record a microphone into a directory.
+    /// Enumerate the sources of a kind again.
+    Refresh(SourceKind),
+    /// Record the sources into a directory.
     Start {
-        source: SelectedSource,
+        configuration: RecordingConfiguration,
+        sources: RecordingSources,
         directory: OutputDirectory,
         countdown: bool,
     },
@@ -104,14 +113,22 @@ pub enum Phase {
     Finishing,
 }
 
+/// What a finished recording lacks.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Losses {
+    /// Sound is missing in places.
+    pub audio: Option<AudioLoss>,
+    /// Pictures are missing.
+    pub video: Option<VideoLoss>,
+    /// The optional microphone was lost; the rest is silent.
+    pub microphone: bool,
+}
+
 /// Result of the most recent recording or command.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    /// Published at this location; audio may be missing.
-    Saved {
-        location: String,
-        loss: Option<AudioLoss>,
-    },
+    /// Published at this location; something may be missing.
+    Saved { location: String, losses: Losses },
     /// Thrown away on request; the failure lists what could not be removed.
     Discarded(Option<ApplicationError>),
     /// The countdown was stopped; nothing was recorded.
@@ -134,14 +151,18 @@ pub struct RecorderStatus {
     pub elapsed: Duration,
     /// Outcome of the last recording; cleared when a new one starts.
     pub outcome: Option<Outcome>,
+    /// The running recording lost its optional microphone and continues
+    /// without sound.
+    pub microphone_lost: bool,
 }
 
 /// Message from the worker to the UI.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecorderUpdate {
-    Microphones(Result<Vec<SourceDescriptor>, PortError>),
-    /// Recording is possible in this format, or not at all.
-    Media(Result<RecordingFormat, MediaProblem>),
+    /// The sources of this kind.
+    Sources(SourceKind, Result<Vec<SourceDescriptor>, PortError>),
+    /// Recording is possible in these formats, or not at all.
+    Media(Result<RecordingFormats, MediaProblem>),
     Status(RecorderStatus),
     /// The worker ended after [`RecorderCommand::Shutdown`]; `clean` is false
     /// when finishing the active recording failed.
@@ -218,6 +239,15 @@ impl EventLog {
     fn take(&self) -> Vec<RecordingEvent> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    /// Whether the microphone was lost since the last [`Self::take`].
+    fn lost_microphone(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(is_microphone_loss)
+    }
 }
 
 impl RecordingEventPublisher for EventLog {
@@ -227,6 +257,16 @@ impl RecordingEventPublisher for EventLog {
             .unwrap_or_else(PoisonError::into_inner)
             .push(event);
     }
+}
+
+const fn is_microphone_loss(event: &RecordingEvent) -> bool {
+    matches!(
+        event,
+        RecordingEvent::SourceLost {
+            kind: SourceKind::Microphone,
+            ..
+        }
+    )
 }
 
 /// Active (non-paused) time on the monotonic clock.
@@ -266,9 +306,12 @@ struct Worker {
 
 impl Worker {
     fn run(mut self, commands: &Receiver<RecorderCommand>) {
-        self.refresh_microphones();
+        // Microphones need no media components, so they are shown at once.
+        self.refresh(SourceKind::Microphone);
         let media = self.backend.prepare_media();
         (self.publish)(RecorderUpdate::Media(media));
+        self.refresh(SourceKind::Screen);
+        self.refresh(SourceKind::Camera);
         loop {
             let command = if self.active.is_some() {
                 match commands.recv_timeout(TICK) {
@@ -297,29 +340,32 @@ impl Worker {
 
     fn execute(&mut self, command: RecorderCommand) {
         match command {
-            RecorderCommand::RefreshMicrophones if self.active.is_none() => {
-                self.refresh_microphones();
-            }
+            RecorderCommand::Refresh(kind) => self.refresh(kind),
             RecorderCommand::Start {
-                source,
+                configuration,
+                sources,
                 directory,
                 countdown,
-            } if self.active.is_none() => self.start(source, &directory, countdown),
+            } if self.active.is_none() => {
+                self.start(configuration, sources, &directory, countdown);
+            }
             RecorderCommand::Pause => self.set_paused(true),
             RecorderCommand::Resume => self.set_paused(false),
             RecorderCommand::Stop => self.stop(),
             RecorderCommand::Discard => self.discard(),
             // A command that no longer fits the state (for example a second
             // click that was already queued) has nothing left to do.
-            RecorderCommand::RefreshMicrophones
-            | RecorderCommand::Start { .. }
-            | RecorderCommand::Shutdown => {}
+            RecorderCommand::Start { .. } | RecorderCommand::Shutdown => {}
         }
     }
 
-    fn refresh_microphones(&mut self) {
-        let microphones = self.backend.microphones();
-        (self.publish)(RecorderUpdate::Microphones(microphones));
+    /// Listing takes a moment, so it waits until nothing is recorded; the
+    /// window offers it only then.
+    fn refresh(&mut self, kind: SourceKind) {
+        if self.active.is_none() {
+            let sources = self.backend.sources(kind);
+            (self.publish)(RecorderUpdate::Sources(kind, sources));
+        }
     }
 
     /// Publishes the status if it changed.
@@ -328,6 +374,7 @@ impl Worker {
             phase,
             elapsed,
             outcome,
+            microphone_lost: self.active.is_some() && self.events.lost_microphone(),
         };
         if status != self.status {
             self.status = status.clone();
@@ -340,9 +387,15 @@ impl Worker {
         self.show(Phase::Idle, self.status.elapsed, Some(outcome));
     }
 
-    fn start(&mut self, source: SelectedSource, directory: &OutputDirectory, countdown: bool) {
+    fn start(
+        &mut self,
+        configuration: RecordingConfiguration,
+        sources: RecordingSources,
+        directory: &OutputDirectory,
+        countdown: bool,
+    ) {
         self.show(Phase::Preparing, Duration::ZERO, None);
-        match self.prepare(source, directory) {
+        match self.prepare(configuration, sources, directory) {
             Ok((application, id)) => {
                 self.active = Some(Active {
                     application,
@@ -362,24 +415,21 @@ impl Worker {
 
     fn prepare(
         &mut self,
-        source: SelectedSource,
+        configuration: RecordingConfiguration,
+        sources: RecordingSources,
         directory: &OutputDirectory,
     ) -> Result<(RecordingApplication, RecordingId), ApplicationError> {
         let _stale = self.events.take();
-        let configuration = RecordingConfiguration::new(RecordingMode::Microphone, false)?;
         let ports = self
             .backend
-            .ports(directory, Box::new(self.events.clone()))
+            .ports(&configuration, directory, Box::new(self.events.clone()))
             .map_err(storage_failed)?;
         let mut application = RecordingApplication::new(ports);
         let id = self.backend.next_id();
         application.prepare(PrepareRecording {
             recording_id: id,
             configuration,
-            sources: RecordingSources {
-                microphone: Some(source),
-                ..RecordingSources::default()
-            },
+            sources,
         })?;
         Ok((application, id))
     }
@@ -516,14 +566,16 @@ impl Worker {
     /// from the core's `Completed` event, which carries the published file.
     fn conclude(&mut self, result: Result<RecordingState, ApplicationError>) {
         let mut location = None;
-        let mut loss = None;
+        let mut losses = Losses::default();
         let mut recoverability = Recoverability::Unknown;
         for event in self.events.take() {
+            losses.microphone |= is_microphone_loss(&event);
             match event {
                 RecordingEvent::Completed { artifact, .. } => {
                     location = Some(artifact.location().to_owned());
                 }
-                RecordingEvent::AudioLost { loss: lost, .. } => loss = Some(lost),
+                RecordingEvent::AudioLost { loss, .. } => losses.audio = Some(loss),
+                RecordingEvent::VideoLost { loss, .. } => losses.video = Some(loss),
                 RecordingEvent::Failed {
                     recoverability: left,
                     ..
@@ -532,7 +584,7 @@ impl Worker {
             }
         }
         let outcome = match (result, location) {
-            (Ok(_), Some(location)) => Outcome::Saved { location, loss },
+            (Ok(_), Some(location)) => Outcome::Saved { location, losses },
             (Ok(_), None) => Outcome::Failed {
                 error: storage_failed(PortError::Failed(
                     "the recording ended without a published file".into(),
