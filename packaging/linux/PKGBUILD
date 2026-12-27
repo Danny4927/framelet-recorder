@@ -1,0 +1,29 @@
+# Builds Framelet from a checkout of this repository: run makepkg in this folder.
+# Not published in the AUR; see docs/LINUX_INSTALLATION.md for what is missing.
+pkgname=framelet
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Local recorder for screen, webcam and microphone'
+arch=('x86_64')
+license=('MIT OR Apache-2.0')
+depends=('gstreamer' 'gst-plugins-base-libs' 'gst-plugins-base' 'gst-plugins-good'
+         'gst-plugin-pipewire' 'alsa-lib' 'fontconfig' 'xdg-desktop-portal')
+makedepends=('cargo' 'pkgconf')
+optdepends=('xdg-desktop-portal-kde: screen selection on KDE Plasma'
+            'xdg-desktop-portal-gnome: screen selection on GNOME'
+            'xdg-desktop-portal-wlr: screen selection on wlroots compositors')
+
+_root() { (cd "$startdir/../.." && pwd); }
+
+build() {
+  cd "$(_root)"
+  cargo build --release --locked -p framelet-desktop --target-dir "$srcdir/target"
+}
+
+package() {
+  local root
+  root=$(_root)
+  sh "$root/packaging/linux/install-files.sh" "$srcdir/target/release/framelet-desktop" "$pkgdir"
+  install -Dm644 "$root/LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 "$root/LICENSE-APACHE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+}

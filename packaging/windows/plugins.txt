@@ -1,0 +1,17 @@
+# GStreamer plugins Framelet ships on Windows (ADR-0031, ADR-0037, ADR-0040).
+# One name per line; nothing else is copied. What each one is needed for:
+coreelements       # queue, filesink, capsfilter
+app                # appsrc, appsink
+videoconvertscale  # colours and sizes
+videotestsrc       # test pictures that show whether an encoder works
+audioconvert       # sample formats
+audioresample      # sample rates
+mediafoundation    # H.264 and AAC encoders of Windows, cameras
+isomp4             # MP4 and M4A files
+videoparsersbad    # H.264 into MP4
+audioparsers       # AAC into MP4
+d3d11              # screen and window capture
+jpeg               # cameras that send JPEG
+vpx                # VP9, when Windows has no H.264 encoder
+opus               # Opus, when Windows has no AAC encoder
+matroska           # WebM files

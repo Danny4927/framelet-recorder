@@ -124,6 +124,87 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
 
+  # Installable packages (roadmap D-5, ADR-0040). Not signed and not released;
+  # a clean machine and a real device are still a manual check.
+  package-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: ./.github/actions/linux-build-deps
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked -p framelet-desktop
+      - name: Build the Debian package
+        run: |
+          version=$(cargo pkgid -p framelet-desktop | sed 's/.*[#@]//')
+          sh packaging/linux/build-deb.sh target/release/framelet-desktop "$version" target/package
+      - name: Install it in a clean system
+        run: |
+          docker run --rm -v "$PWD/target/package:/package:ro" ubuntu:24.04 sh -euc '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends /package/framelet_*.deb >/dev/null
+            ! ldd /usr/bin/framelet | grep "not found"
+            for plugin in app coreelements jpeg matroska opus pipewire videoconvertscale videotestsrc vpx; do
+              ls /usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgst$plugin.so
+            done
+            apt-get remove -y -qq framelet >/dev/null
+            test ! -e /usr/bin/framelet'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: framelet-linux
+          path: target/package/
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: ./.github/actions/windows-gstreamer
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked -p framelet-desktop
+      - name: Collect the program and its libraries
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest -property installationPath
+          $runtime = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -Last 1
+          packaging/windows/stage.ps1 -Executable target/release/framelet-desktop.exe -GStreamer C:\gst -VisualCRuntime $runtime.FullName -Output target/package/Framelet
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
+          $version = (cargo pkgid -p framelet-desktop) -replace '.*[#@]'
+          & $iscc "/DVersion=$version" "/DStage=$PWD\target\package\Framelet" "/O$PWD\target\installer" packaging/windows/framelet.iss
+          if ($LASTEXITCODE -ne 0) { throw "the installer was not built" }
+      - name: Install and remove it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/installer/*.exe
+          Start-Process $setup -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $folder = "$env:ProgramFiles\Framelet"
+          foreach ($file in 'framelet.exe', 'gstreamer-1.0-0.dll', 'gstreamer-1.0\gstcoreelements.dll', 'licences\NOTICE.txt') {
+            if (-not (Test-Path "$folder\$file")) { throw "$file was not installed" }
+          }
+          Start-Process "$folder\unins000.exe" -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: framelet-windows
+          path: target/installer/
+          if-no-files-found: error
+          retention-days: 7
+
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -247,7 +328,7 @@ jobs:
     # Single required status check. Fails if any blocking job failed or was
     # cancelled; jobs skipped by their own condition (mutants on push) pass.
     if: always()
-    needs: [linux, poc, windows, security, workflow-lint, dependency-audit, mutants]
+    needs: [linux, poc, windows, package-linux, package-windows, security, workflow-lint, dependency-audit, mutants]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1,0 +1,12 @@
+Framelet is licensed under MIT or Apache-2.0, at your option.
+
+This package contains unmodified libraries of the GStreamer project
+(version 1.28.10, MSVC x86_64) and libraries they use. GStreamer, its plugins
+and GLib are licensed under the GNU Lesser General Public License, version 2.1
+or later. The licence texts are in the folder "gstreamer" next to this file.
+
+You may replace these libraries with your own compatible builds: they are
+separate DLL files in the program folder and its subfolder "gstreamer-1.0".
+
+The source code of exactly these versions is available from the GStreamer
+project: https://gstreamer.freedesktop.org/src/

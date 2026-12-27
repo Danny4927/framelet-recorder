@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Framelet
+GenericName=Screen Recorder
+GenericName[de]=Bildschirmrekorder
+Comment=Record screen, webcam and microphone to a local file
+Comment[de]=Bildschirm, Webcam und Mikrofon lokal aufnehmen
+Exec=framelet
+Icon=framelet
+Terminal=false
+Categories=AudioVideo;Recorder;
+Keywords=screen;record;webcam;microphone;Bildschirm;Aufnahme;Kamera;Mikrofon;
+StartupWMClass=framelet
