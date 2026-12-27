@@ -52,6 +52,10 @@ yay -S framelet
 
 The exact package name and command are provisional until the package is published. The application should appear in the KDE application launcher as **Framelet**. On first screen recording, KDE presents its normal screen/window chooser and permission flow. The user chooses the target and explicitly grants access.
 
+## State on 27 December 2026
+
+`packaging/linux/` holds a PKGBUILD that builds from a checkout, the desktop entry, and a script for a Debian package ([ADR-0040](architecture/adr/ADR-0040-packages.md)). The PKGBUILD has not been built yet, and nothing is published. The package needs `gst-plugin-pipewire` for screen recording.
+
 ## Readiness gate
 
 Do not publish an AUR package as a supported release until:

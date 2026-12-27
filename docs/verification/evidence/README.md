@@ -9,3 +9,4 @@ Real-device, measurement, and CI-run evidence for roadmap exit criteria. Use [TE
 - [2026-12-23 Windows runner: encoder matrix](2026-12-23-windows-encoder-matrix.md) (B3)
 - [2026-12-23 Plugin loading, plugin set, and crash loss of the media backend](2026-12-23-media-backend.md) (D-1)
 - [2026-12-23 Linux container: WebM recording from the application](2026-12-23-linux-container-microphone-webm.md) (supports D-2)
+- [2026-12-27 Windows 11: all recording modes](2026-12-27-windows-all-modes.md) (supports D-2, D-5, E-5, F-5, G-4)

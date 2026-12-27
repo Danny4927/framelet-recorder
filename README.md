@@ -41,7 +41,9 @@ System audio capture is out of scope.
 
 ## Status
 
-**Microphone recording works from the desktop application:** device selection, optional countdown, start, pause, resume, stop, discard, a selectable output folder, and recovery of interrupted recordings. Files are M4A (AAC) on Windows and WebM (Opus) on Linux. It has been run on Linux with a virtual microphone; real devices and Windows are not validated yet. Screen, webcam, and picture-in-picture recording are not implemented and are shown as unavailable. GStreamer is the provisional media backend (ADR-0031). There is no installer yet. See the [implementation roadmap](docs/architecture/implementation-roadmap.md).
+**All four modes work from the desktop application:** choice of screen, window, camera, and microphone, camera preview, quality, position and size of the camera picture, optional countdown, start, pause, resume, stop, discard, a selectable output folder, and restoring interrupted recordings. Files are MP4 or M4A (H.264, AAC) on Windows and WebM (VP9, Opus) on Linux.
+
+**Tested so far:** all modes on one Windows 11 computer ([record](docs/verification/evidence/2026-12-27-windows-all-modes.md)). On Linux only the microphone mode has been run, with a virtual device; screen and webcam recording there is implemented but untested, and screen recording needs Wayland. There is no release yet; `packaging/` holds the scripts for a Windows installer and Linux packages. See the [implementation roadmap](docs/architecture/implementation-roadmap.md).
 
 ## Documentation
 
@@ -77,8 +79,8 @@ Start the application with `cargo run -p framelet-desktop`. On Linux, building a
 
 Framelet also needs GStreamer at run time and uses only the plugins that belong to it (ADR-0034):
 
-- **Linux:** the plugin packages "base" and "good" of the distribution; on Ubuntu `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good`.
-- **Windows:** the `bin` folder of the GStreamer installation in `PATH`. An installer that brings the needed files along is planned (roadmap D-5).
+- **Linux:** the plugin packages "base" and "good" of the distribution; on Ubuntu `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good`. Screen recording also needs `gstreamer1.0-pipewire` and the portal of the desktop, for example `xdg-desktop-portal-gnome` or `xdg-desktop-portal-kde`.
+- **Windows:** the `bin` folder of the GStreamer installation in `PATH`. The installer brings the needed files along (ADR-0040).
 
 Requires Rust 1.92 or newer.
 
@@ -86,3 +88,9 @@ Requires Rust 1.92 or newer.
 cargo build --workspace
 cargo test --workspace
 ```
+
+Packages:
+
+- **Windows:** `packaging/windows/stage.ps1` collects the program and its libraries; `packaging/windows/framelet.iss` makes the installer with Inno Setup 6.
+- **Debian and Ubuntu:** `sh packaging/linux/build-deb.sh target/release/framelet-desktop 0.1.0 target/package`.
+- **Arch Linux:** `makepkg` in `packaging/linux`.

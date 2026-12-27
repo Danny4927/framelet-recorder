@@ -62,6 +62,7 @@ Dependency rules:
 - Recording begins only after an explicit user action.
 - Use OS-mediated source pickers and permission mechanisms.
 - Never bypass Windows, Wayland, or other OS capture restrictions.
+- On Windows no system picker is available without `unsafe` code; Framelet lists screens and windows itself and records only the chosen one after an explicit start (ADR-0037).
 - Camera and microphone access must be clearly indicated in the UI.
 - Stop must stop and release capture streams.
 - No hidden/background recording.

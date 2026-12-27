@@ -4,7 +4,7 @@ Framelet uses headless Slint rendering through slint-snapshot, without a physica
 
 ## Coverage
 
-- Fixed 760 × 680 logical-pixel screenshots of three main-window states: `default` (before settings and devices are loaded), `recording`, and `messages` (every message at once; the controls must stay visible).
+- Fixed 880 × 660 logical-pixel screenshots of eight main-window states: `default` (before settings and devices are loaded), the modes `screen`, `microphone`, `webcam`, and `screen-webcam`, `recording`, `interrupted` (recordings to restore), and `messages` (every message at once). One run checks all states and reports every difference.
 - Deterministic software rendering.
 - Checked-in PNG reference image and pixel comparison.
 - Expected, actual, and diff artifacts when comparison fails.
@@ -25,8 +25,7 @@ FRAMELET_RUN_VISUAL_TESTS=1 cargo test -p framelet-desktop --test visual_regress
 Inspect artifacts under target/slint-snapshots/. For intentional UI changes, regenerate explicitly
 with SLINT_SNAPSHOT_MODE=accept, review the PNG, and commit the reference.
 
-Keep dimensions, scale factor, renderer, fonts, and embedded resources fixed. Add separate
-snapshots for selected modes and the camera preview when they exist. Create a new window for
+Keep dimensions, scale factor, renderer, fonts, and embedded resources fixed. Create a new window for
 each state: changing a shown window starts colour transitions and makes the picture depend on time.
 
 For intentional UI changes, render a candidate, inspect it, then explicitly accept it with
@@ -44,6 +43,10 @@ The SPEICHERORT box gained the output-origin explanation, a settings warning lin
 ## Baseline update for microphone recording (C1)
 
 The window was redesigned for microphone recording and grew to 760 × 680. All three references were accepted on 23 December 2026 with `sans-serif` resolving to DejaVu Sans, after the previous baseline from `main` had verified in the same environment, and reviewed. The CI step runs the whole test file instead of naming one test, because a renamed test would silently match nothing.
+
+## Baseline update for the video modes (open)
+
+The window was redesigned on 27 December 2026 for all four modes. The change was made on Windows, where the fonts differ from the CI runner, so **the checked-in references are out of date and the CI step fails until they are replaced**. To replace them, download the artifact `slint-visual-regression` of the CI run, review the actual images of all eight states, and commit them to `apps/desktop/tests/snapshots/main-window/`. The states were reviewed on Windows.
 
 ## Rendering environment for baselines
 

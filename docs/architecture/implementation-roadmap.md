@@ -80,10 +80,10 @@ This replaces the former cross-cutting "Phase 7". Each slice PR must show:
 | A | Core consolidation: port-based orchestration, timeline model, data-plane and storage/media hand-off contracts, contract test suites, traceability tooling | Exit criteria A-1…A-10 and A-V1 checked (ADR-0020/0021/0022 accepted 2026-11-28; CI evidence 2026-11-29: [A-9](../verification/evidence/2026-11-29-ci-main-mutation-core.md), [A-V1](../verification/evidence/2026-11-29-ci-main-foundation.md)); phase closure blocked by open traceability rows REQ-CAP-02, REQ-CAP-04, REQ-ERR-01 | — |
 | B | Risk spikes with Go/No-Go: Windows capture (safe), webcam, encoder/licence matrix | Planned | — (parallel to A) |
 | C | Walking skeleton: microphone → WAV (interim) → storage → UI; settings and output directory | In progress — C-7 checked; the slice is implemented and automated-tested (ADR-0026 to ADR-0029, accepted). Open: C-4 review confirmation, both UI procedures, and all real-device evidence (C-5, C-6) | A |
-| D | Provisional media backend; microphone → M4A/AAC (Windows) and WebM/Opus (Linux); packaging pipeline starts | Planned | B, C |
-| E | Screen capture slices: E1 Wayland, E2 Windows | Planned | D (E2 also B1 = Go) |
-| F | Webcam-only slice with preview | Planned | D, B2 = Go |
-| G | Screen + webcam composition (picture-in-picture) | Planned | E, F |
+| D | Provisional media backend; microphone → M4A/AAC (Windows) and WebM/Opus (Linux); packaging pipeline starts | In progress — implemented; D-2, D-5, D-6 open | B, C |
+| E | Screen capture slices: E1 Wayland, E2 Windows | In progress — implemented (ADR-0037, proposed); real Linux desktops and most evidence open | D (E2 also B1 = Go) |
+| F | Webcam-only slice with preview | In progress — implemented (ADR-0037, proposed); evidence open | D, B2 = Go |
+| G | Screen + webcam composition (picture-in-picture) | In progress — implemented (ADR-0038, proposed); long runs open | E, F |
 | H | Hardening, measurement, production backend approval, release | Planned | C–G |
 
 Cross-cutting from Phase D on: the packaging pipeline (CI-built installable artifacts for Windows and Linux) runs on every PR that changes native dependencies, so packaging risk is visible long before Phase H.
@@ -153,7 +153,7 @@ Exit criteria and proof:
 
 | ID | Criterion | Proof |
 |---|---|---|
-| B-1 | Each spike has a decision | [ ] One ADR per spike with Go/No-Go and the evidence it relied on |
+| B-1 | Each spike has a decision | [ ] One ADR per spike with Go/No-Go and the evidence it relied on. *Implemented (27 December 2026): one proposed ADR answers B1 and B2: [ADR-0037](adr/ADR-0037-screen-window-and-camera-capture.md)* |
 | B-2 | Decisions rest on real execution, not documentation | [ ] Evidence record per spike and OS: commit SHA, OS build, hardware, device model, commands, observed output (frame count, formats, errors) |
 | B-3 | Safety constraint holds | [ ] Spike crates `forbid(unsafe_code)`; dependency review (licence, advisories, unsafe/FFI surface) documented per AGENTS.md dependency policy |
 | B-4 | Failure modes observed, not assumed | [ ] Each spike's evidence includes cancel/deny and disconnect behaviour |
@@ -200,7 +200,7 @@ Exit criteria and proof:
 | D-2 | Output plays and is well-formed | [ ] Automated `ffprobe`-style inspection in CI of a synthetic recording (container, codec, duration, stream count); evidence records of playback in two independent players per OS. *Automated part exists for sound:* `framelet_media_gstreamer::recording::recording_is_well_formed_for_every_input_layout`, CI jobs "linux" and "windows" ([ADR-0032](adr/ADR-0032-gstreamer-microphone-adapter.md)); playback records are missing |
 | D-3 | Failures never produce false success | [x] Integration tests, CI jobs "linux" and "windows" ([run](https://github.com/Danny4927/framelet-recorder/actions/runs/51460101232)): encoder error, sink error, EOS timeout, killed process → no Completed state, candidate kept for recovery: `framelet_media_gstreamer::failure_tests::an_encoder_error_ends_the_recording_without_success`, `framelet_media_gstreamer::failure_tests::a_write_error_ends_the_recording_without_success`, `framelet_media_gstreamer::failure_tests::a_file_that_is_not_finished_in_time_is_no_success`, `framelet_media_gstreamer::failure_tests::a_killed_process_leaves_only_the_unfinished_file` (the write error on Linux only) |
 | D-4 | Backpressure is bounded under sustained load | [x] Stress test with a slow consumer: queue high-water ≤ capacity, video drops counted, audio discontinuity explicit, control commands (stop) still processed within a stated bound. CI jobs "linux" and "windows" ([run](https://github.com/Danny4927/framelet-recorder/actions/runs/51468622256)): `framelet_media_gstreamer::load_tests::repeated_overload_is_bounded_and_every_lost_block_is_reported`, `framelet_media_gstreamer::load_tests::stop_ends_in_time_although_the_encoder_is_too_slow` (20 s), `framelet_media_gstreamer::load_tests::discard_does_not_wait_for_a_slow_encoder`, `framelet_core::data_plane::tests::a_slow_video_consumer_gets_new_frames_and_every_drop_is_counted` ([ADR-0035](adr/ADR-0035-overload-limits.md)); for video this proves only the bounded queue and the count, with a stand-in consumer; the real encoder and the message in the window are E-7 |
-| D-5 | Packaging works on clean machines | [ ] Evidence record of installing and recording on a clean Windows VM and a clean Linux VM without manually installed runtimes |
+| D-5 | Packaging works on clean machines | [ ] Evidence record of installing and recording on a clean Windows VM and a clean Linux VM without manually installed runtimes. *The packages exist ([ADR-0040](adr/ADR-0040-packages.md)) and CI installs them in clean systems; recording on a clean computer is open* |
 | D-6 | Measurements recorded | [ ] Evidence record with hardware/software context; deviations from SPECIFICATION.md §8 targets listed, not hidden |
 
 ## Phase E — Screen capture slices
@@ -218,10 +218,10 @@ Exit criteria and proof:
 | ID | Criterion | Proof |
 |---|---|---|
 | E-1 | Slice Definition of Done met | [ ] Checklist linked in each slice PR |
-| E-2 | Frame validation is total | [ ] Tests for zero/oversized dimensions, short buffers, stride mismatch, unsupported formats, arithmetic overflow; fuzz or property tests on the conversion function |
+| E-2 | Frame validation is total | [ ] Tests for zero/oversized dimensions, short buffers, stride mismatch, unsupported formats, arithmetic overflow; fuzz or property tests on the conversion function. *The conversion function exists: `framelet_capture_gstreamer::frame::tests::impossible_layouts_are_refused_before_memory_is_reserved`, `framelet_capture_gstreamer::frame::tests::every_small_layout_matches_a_pixel_by_pixel_copy`; a CI run is missing* |
 | E-3 | Cancel and deny are distinct | [ ] Adapter contract test with scripted portal/OS responses; evidence record of both on real desktops |
 | E-4 | A/V sync with microphone | [ ] Evidence record: clap/flash test or timecode overlay, measured offset < 100 ms at start and end of a 10-minute recording |
-| E-5 | Real platforms | [ ] E1: evidence records for GNOME and KDE Wayland; E2: Windows 10 and 11; display and window capture each |
+| E-5 | Real platforms | [ ] E1: evidence records for GNOME and KDE Wayland; E2: Windows 10 and 11; display and window capture each. *Windows 11 display capture: [record](../verification/evidence/2026-12-27-windows-all-modes.md); window capture, Windows 10, GNOME, and KDE are open* |
 | E-6 | No permission bypass, no first-party unsafe | [ ] Review; `check-architecture.py`; dependency review record |
 | E-7 | Video overload is bounded and shown | [ ] D-4 repeated with the real video encoder: queue high-water ≤ capacity, stop within the bound of [ADR-0035](adr/ADR-0035-overload-limits.md); UI test that dropped frames appear as a warning (REQ-FLOW-02) |
 
@@ -236,10 +236,10 @@ Exit criteria and proof:
 | ID | Criterion | Proof |
 |---|---|---|
 | F-1 | Slice Definition of Done met | [ ] Checklist linked |
-| F-2 | Format negotiation is explicit | [ ] Tests: device offers no supported format → typed `UnsupportedFormat`; the UI never claims a setting the device cannot deliver |
+| F-2 | Format negotiation is explicit | [ ] Tests: device offers no supported format → typed `UnsupportedFormat`; the UI never claims a setting the device cannot deliver. *`framelet_capture_gstreamer::modes::tests`; a CI run is missing* |
 | F-3 | Preview does not block UI or recording | [ ] Preview frames go through a bounded, drop-oldest preview path; UI responsiveness check in the manual procedure |
 | F-4 | Hot-unplug | [ ] Evidence record per OS: unplug during preview and during recording |
-| F-5 | Real platforms | [ ] Evidence records for one UVC USB and one built-in camera per claimed OS |
+| F-5 | Real platforms | [ ] Evidence records for one UVC USB and one built-in camera per claimed OS. *One built-in camera on Windows 11: [record](../verification/evidence/2026-12-27-windows-all-modes.md)* |
 
 ## Phase G — Screen + webcam composition
 
@@ -249,7 +249,7 @@ Exit criteria and proof:
 
 | ID | Criterion | Proof |
 |---|---|---|
-| G-1 | Layout is deterministic | [ ] Golden-frame tests: for each corner × size, synthetic screen and camera frames produce a pixel-exact (or tolerance-bounded) expected composition; aspect ratio preserved; mirroring affects only the preview |
+| G-1 | Layout is deterministic | [ ] Golden-frame tests: for each corner × size, synthetic screen and camera frames produce a pixel-exact (or tolerance-bounded) expected composition; aspect ratio preserved; mirroring affects only the preview. *Implemented: golden frames in `crates/media-gstreamer/src/compose.rs`; a CI run is missing* |
 | G-2 | Streams stay synchronized | [ ] Synthetic timeline test with differing frame rates; evidence record with a 30-minute run measuring drift |
 | G-3 | Resource use bounded | [ ] Long-run evidence (60 minutes): RSS slope ≈ 0, queue high-water ≤ capacity |
 | G-4 | All four modes coexist | [ ] Regression procedures for screen, microphone, webcam, and screen + webcam all pass in the same build |
