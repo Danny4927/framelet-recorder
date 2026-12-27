@@ -71,6 +71,7 @@ The CPAL PoC's preallocated SPSC ring remains the callback-facing boundary. A co
 - `AudioBlock` owns `AudioSamples`, an enum over the supported formats, so the format is explicit and cannot contradict the buffer. The device position is optional; the timestamp is mandatory.
 - `AudioSink::report_lost_frames` marks loss that happened before the queue: a full callback ring, a device overrun, or a stall. Consumers see it like a queue overrun, on the next block or in the final statistics.
 - Consumers replace marked loss by silence of the same length and never shorten the recording. Audio missing without a mark is an error.
+- A microphone recording begins with its first presented block. The time from T0 until then, while the device opens, is not filled with silence; loss marked before that block is (ADR-0037). In a recording with a picture, sound and picture begin at the same instant instead, and silence fills the track until the first presented block (ADR-0039).
 - At stop the core publishes `AudioLost` before `Completed` when audio is missing; the recording is then degraded. Discarded video frames are published as `VideoLost` in the same way (ADR-0035).
 
 ## 5. Time model

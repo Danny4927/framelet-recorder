@@ -108,12 +108,25 @@ pub struct AudioTrack {
     /// while older blocks are still queued, so a pause takes effect when the
     /// audio crosses it, not when its command is applied.
     crossed_pauses: usize,
+    /// Presentation time at which the track begins, set by the first
+    /// presented block. Opening a device can take seconds; that wait is not
+    /// part of the recording.
+    start: Option<Duration>,
     format: Option<AudioTrackFormat>,
     frames: u64,
 }
 
 fn instant(value: Duration) -> MonotonicInstant {
     MonotonicInstant::from_nanos(u64::try_from(value.as_nanos()).unwrap_or(u64::MAX))
+}
+
+/// Duration of `frames` at `rate`, rounded down.
+fn duration_of(frames: u64, rate: u32) -> Duration {
+    let nanos = u128::from(frames)
+        .saturating_mul(1_000_000_000)
+        .checked_div(u128::from(rate))
+        .unwrap_or(0);
+    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
 }
 
 /// Sample frames in `nanos` at `rate`, rounded to the nearest frame.
@@ -125,7 +138,9 @@ fn frames_in(nanos: u64, rate: u32) -> u64 {
 }
 
 impl AudioTrack {
-    /// Starts an empty track at the recording origin T0.
+    /// Starts an empty track. Audio from before the recording origin T0 is not
+    /// presented; the track itself begins with the first presented block, or
+    /// with the marked loss directly before it.
     #[must_use]
     pub fn new(origin: Duration) -> Self {
         Self {
@@ -134,8 +149,20 @@ impl AudioTrack {
             latest: instant(origin),
             realign: true,
             crossed_pauses: 0,
+            start: None,
             format: None,
             frames: 0,
+        }
+    }
+
+    /// Starts an empty track that begins at `origin` itself, together with the
+    /// picture of a video. The time until the first presented block becomes
+    /// silence, because sound that began earlier would run ahead of the picture.
+    #[must_use]
+    pub fn beginning_at(origin: Duration) -> Self {
+        Self {
+            start: Some(Duration::ZERO),
+            ..Self::new(origin)
         }
     }
 
@@ -235,12 +262,21 @@ impl AudioTrack {
             return Err(AudioTrackError::FormatChanged);
         }
 
+        let pts = Duration::from_nanos(pts.as_nanos());
+        let start = *self.start.get_or_insert_with(|| {
+            let lost = packet.gap_before.map_or(0, |gap| gap.lost_frames);
+            pts.saturating_sub(duration_of(lost, format.sample_rate))
+        });
+
         let mut placement = BlockPlacement {
             silence_frames: 0,
             skip_frames: 0,
         };
         if self.realign {
-            let expected = frames_in(pts.as_nanos(), format.sample_rate);
+            let expected = frames_in(
+                instant(pts.saturating_sub(start)).as_nanos(),
+                format.sample_rate,
+            );
             let jitter = frames_in(instant(JITTER).as_nanos(), format.sample_rate);
             if expected > self.frames.saturating_add(jitter) {
                 placement.silence_frames = expected.saturating_sub(self.frames);
@@ -270,13 +306,16 @@ impl AudioTrack {
         lost_frames: u64,
         now: Duration,
     ) -> Result<u64, AudioTrackError> {
-        let Some(format) = self.format else {
+        let (Some(format), Some(start)) = (self.format, self.start) else {
             return Ok(0);
         };
         if self.timeline.open_pause().is_some() {
             return Ok(0);
         }
-        let elapsed = now.saturating_sub(self.origin).saturating_add(CLOCK_SLACK);
+        let elapsed = now
+            .saturating_sub(self.origin)
+            .saturating_sub(start)
+            .saturating_add(CLOCK_SLACK);
         let possible =
             frames_in(instant(elapsed).as_nanos(), format.sample_rate).saturating_sub(self.frames);
         let silence = lost_frames.min(possible);

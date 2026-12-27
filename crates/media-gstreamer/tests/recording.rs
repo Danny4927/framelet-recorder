@@ -263,6 +263,22 @@ fn pause_is_removed_and_loss_is_silent() {
     });
 }
 
+/// Regression: the time a microphone needed to open was silence at the start.
+#[test]
+fn a_slow_microphone_leaves_no_silence_at_the_start() {
+    in_prepared_process(
+        "a_slow_microphone_leaves_no_silence_at_the_start",
+        |runtime, folder| {
+            let mut take = Take::start(runtime, folder);
+            take.play(3000, 5000, 48_000, 1, false);
+            let samples = decode(&take.stop().unwrap());
+            assert_close(samples.len() as f64 / 48_000.0, 2.0);
+            let level = level(&samples, 100, 500);
+            assert!(level > 0.3, "level {level}");
+        },
+    );
+}
+
 /// Without the system's AAC encoder, as on Windows N, WebM is written.
 #[test]
 fn webm_is_the_fallback_without_a_system_encoder() {

@@ -40,6 +40,7 @@ ADRs record decisions that materially shape Framelet. Accepted records are immut
 | [ADR-0034](ADR-0034-restart-and-plugin-folder.md) | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 | [ADR-0035](ADR-0035-overload-limits.md) | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
 | [ADR-0036](ADR-0036-project-licence.md) | Framelet is licensed under MIT or Apache-2.0 | Accepted |
+| [ADR-0037](ADR-0037-recording-begins-with-first-audio.md) | A microphone recording begins with its first audio | Proposed |
 | [ADR-0038](ADR-0038-screen-window-and-camera-capture.md) | Capture screens, windows, and cameras with GStreamer | Proposed; amends ADR-0031 and ADR-0028 |
 | [ADR-0039](ADR-0039-video-timeline-composition-and-encoding.md) | Video timeline, camera bubble, and video encoding | Proposed |
 | [ADR-0040](ADR-0040-recovery-of-interrupted-recordings.md) | Restore or discard interrupted recordings | Proposed; amends ADR-0014 and ADR-0033 |

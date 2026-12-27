@@ -130,7 +130,11 @@ impl Shot {
 
     /// A step of a loud square wave or of silence.
     fn sound(&mut self, loud: bool) {
-        let samples: Vec<f32> = (0..STEP * 48)
+        self.long_sound(loud, STEP);
+    }
+
+    fn long_sound(&mut self, loud: bool, length: u64) {
+        let samples: Vec<f32> = (0..length * 48)
             .map(|index| match (loud, index / 24 % 2) {
                 (false, _) => 0.0,
                 (true, 0) => 0.5,
@@ -494,6 +498,34 @@ fn a_recording_stopped_at_once_has_a_picture_and_a_smallest_size() {
         assert_eq!(film.pictures.len(), 1);
         assert_eq!(film.size, (SMALLEST_SIDE, SMALLEST_SIDE));
         assert_eq!(film.colors(80, 80), [(0, GREEN)]);
+    });
+}
+
+/// The first picture falls into a long block of sound, which is left out. What
+/// follows must not move ahead of the picture.
+#[test]
+fn sound_waits_for_a_picture_that_comes_later() {
+    with_formats(|format| {
+        let folder = Folder::new();
+        let mut shot = Shot::start(
+            &folder.0,
+            format,
+            &configuration(RecordingMode::Screen, true),
+        );
+        for now in (0..2000).step_by(STEP as usize) {
+            if now % 200 == 0 {
+                shot.long_sound(now < 1000, 200);
+            }
+            if now >= 40 {
+                shot.screen(SCREEN, if now < 1000 { RED } else { GREEN });
+            }
+            shot.tick();
+        }
+        let film = Film::decode(&shot.finish(), true);
+        assert_near("first sound", film.sound_changes(0, true), 160);
+        assert_near("end of the sound", film.sound_changes(300, false), 960);
+        let colors = film.colors(10, 10);
+        assert_near("change of the picture", colors[1].0, 960);
     });
 }
 

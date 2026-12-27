@@ -184,7 +184,7 @@ impl VideoWorker {
                 .filter(|_| first.is_some())
                 .map(|stream| Microphone {
                     stream,
-                    track: AudioTrack::new(origin),
+                    track: AudioTrack::beginning_at(origin),
                     held: first,
                     placed: VecDeque::new(),
                     ended: false,
