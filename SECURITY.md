@@ -42,7 +42,7 @@ Instead:
 ## 3. Dependency governance
 
 Required checks:
-- `cargo audit` against RustSec advisories.
+- `cargo audit` against RustSec advisories. One advisory is excepted, with its reason and end, in ADR-0038 (RUSTSEC-2026-0724).
 - `cargo deny check` for advisories, licenses, sources, and dependency policy.
 - `cargo vet` for supply-chain review where practical.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`.

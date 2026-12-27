@@ -2,6 +2,10 @@
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
+# Keep equal to .cargo/audit.toml.
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.0 through Slint 1.18.1 has no corrected version 5; remove once Slint uses zbus 6.9.0 or newer (ADR-0038)" },
+]
 
 [licenses]
 version = 2

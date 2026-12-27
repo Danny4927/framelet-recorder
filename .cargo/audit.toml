@@ -1,0 +1,7 @@
+# Exceptions for `cargo audit`. Keep them equal to `ignore` in deny.toml.
+[advisories]
+ignore = [
+    # zbus 5.19.0 through Slint 1.18.1 has no corrected version 5 (ADR-0038).
+    # Remove this once Slint uses zbus 6.9.0 or newer.
+    "RUSTSEC-2026-0724",
+]

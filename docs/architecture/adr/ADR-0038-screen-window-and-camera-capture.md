@@ -38,6 +38,8 @@ Windows has no picker that a desktop program can use without `unsafe` code, and 
 
 Read: licence, origin, build scripts (none in the packages above except the GStreamer bindings), and amount of `unsafe`. **Not done:** `cargo audit`, `cargo deny`, and `cargo vet` were not available on the development computer. The eleven new `cargo vet` exemptions (and the one of `zcheapstr`, moved to 1.4.0) are not a review and need the maintainer's approval. RUSTSEC-2026-0724 (26 December 2026: a message with an unknown field cuts a program off from D-Bus) is fixed in `zbus` 6.9.0, which is used here. `zbus` 5.19.0, which Slint 1.18.1 brings for accessibility, is affected too, was there before, and has no corrected version 5; it stays until Slint moves on.
 
+**Exception for RUSTSEC-2026-0724.** On 27 December 2026 the maintainer approved ignoring this advisory in `.cargo/audit.toml` and `deny.toml`. ADR-0025 rejected such exceptions, but there corrected versions existed; here none fits Slint. What stays open: on Linux, another program on the same bus can cut Slint's own D-Bus connections off, such as the one for accessibility. The screen portal is not affected, because it uses `zbus` 6.9.0. The exception applies to every version of `zbus`, so a return to an affected version 6 would not be reported. Remove it from both files as soon as Slint uses `zbus` 6.9.0 or newer.
+
 No package opens a network connection: `zbus` talks to the session bus of the desktop.
 
 Additional GStreamer plugins on Windows, all LGPL and from the same installer: `d3d11`, `jpeg` (uses libjpeg-turbo, BSD/IJG), and `videotestsrc`. Linux additionally needs `gstreamer1.0-pipewire`.
