@@ -1,7 +1,7 @@
 # ADR-0037: A microphone recording begins with its first audio
 
 - **Date:** 27 December 2026
-- **Status:** Proposed
+- **Status:** Accepted — 1 January 2027, decided by the maintainer
 - **Related:** ADR-0026, ADR-0027 (decision 4), ADR-0028 (decision 4), ADR-0032 (decision 3); REQ-TIME-08, REQ-FLOW-03
 
 ## Context
