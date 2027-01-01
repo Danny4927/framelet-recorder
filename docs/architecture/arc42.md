@@ -347,7 +347,7 @@ See [ADR index](adr/README.md). The initial GStreamer evaluation is recorded in 
 | ADR-0034 | Restart at start, plugin folder, and the end of WAV in the application | Accepted |
 | ADR-0035 | Limits when the encoder is too slow, and reporting of dropped video | Accepted |
 | ADR-0036 | Framelet is licensed under MIT or Apache-2.0 | Accepted |
-| ADR-0037 | A microphone recording begins with its first audio | Proposed |
+| ADR-0037 | A microphone recording begins with its first audio | Accepted |
 
 ## 10. Quality Requirements
 
