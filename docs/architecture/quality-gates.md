@@ -80,6 +80,19 @@ advisories against `serde_json` 1.0.154 and yanked `serde`/`serde_core`/`serde_d
 They remain unaudited baseline. Importing the `isrg` audit set, trusting the publisher `dtolnay`, or
 certifying the deltas is left to the maintainer (issue #74).
 
+Recorded deviation (1 January 2027): RustSec advisories against `zbus` 5.19.0 (RUSTSEC-2026-0724,
+RUSTSEC-2026-0740, RUSTSEC-2026-0752) and `zvariant` 5.15.1 (RUSTSEC-2026-0741), all denial of service over
+D-Bus, and the yanked `field-offset` 0.3.6 failed the gate on an unchanged lockfile. All are transitive
+through Slint. `zbus` and `zbus_macros` were updated to 5.19.3, the first 5.x release that fixes all
+three advisories, which brings `zvariant` 5.15.3 and `zvariant_utils` 4.2.2; `field-offset` was updated to
+0.3.8, its only newer release that is not yanked. The lockfile of `poc/wayland-portal` got the same `zbus` update. Waiting for the 7-day cooldown of `.github/dependabot.yml` was not an
+option, because every fixed release is younger. The baseline exemptions of these five crates were moved to the new
+versions, as for `pin-project-lite`; they remain unaudited baseline until the maintainer certifies or
+trusts them (issue #74).
+
+The same change took over the Dependabot updates of the test-only crates `loom` (0.7.2 to 0.7.3) and
+`slint-snapshot` (0.1.2 to 0.1.3) from PR #80. Their `safe-to-run` exemptions were moved as well and are not audits.
+
 On 23 December 2026 the maintainer approved 34 exemptions for the microphone and folder adapters
 and a licence exception for `target-lexicon`
 ([ADR-0028](adr/ADR-0028-cpal-microphone-adapter.md)). They remain unaudited baseline.
