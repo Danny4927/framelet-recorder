@@ -90,6 +90,9 @@ option, because every fixed release is younger. The baseline exemptions of these
 versions, as for `pin-project-lite`; they remain unaudited baseline until the maintainer certifies or
 trusts them (issue #74).
 
+The same change took over the Dependabot updates of the test-only crates `loom` (0.7.2 to 0.7.3) and
+`slint-snapshot` (0.1.2 to 0.1.3) from PR #80. Their `safe-to-run` exemptions were moved as well and are not audits.
+
 On 23 December 2026 the maintainer approved 34 exemptions for the microphone and folder adapters
 and a licence exception for `target-lexicon`
 ([ADR-0028](adr/ADR-0028-cpal-microphone-adapter.md)). They remain unaudited baseline.
